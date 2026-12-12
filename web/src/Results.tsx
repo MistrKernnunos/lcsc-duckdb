@@ -32,10 +32,11 @@ function axis(range: Plan['ranges'][number], rows: Part[]) {
     cell: (p: Part) => {
       const a = p[`lo${id}`],
         b = p[`hi${id}`]
+      const scalar = a === b
       return (
         <>
           <div className="trace" aria-hidden="true">
-            <i style={span(a, b)} />
+            <i className={scalar ? 'pip' : undefined} style={span(a, b)} />
             <b style={span(lo, hi)} />
           </div>
           <code>{interval(a, b, unit)}</code>

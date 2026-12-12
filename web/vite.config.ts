@@ -131,6 +131,12 @@ export default defineConfig(({ mode }) => {
   const externalData = /^https?:\/\//i.test(dataBase.trim())
 
   return {
+    server: {
+      allowedHosts: ['.ts.net'],
+    },
+    preview: {
+      allowedHosts: ['.ts.net'],
+    },
     plugins: [
       react(),
       localAnalytics(),

@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { ChevronDown, Plus, X } from 'lucide-react'
-import { libraries, operators, sorts, type Rule, type Spec, type Search } from './model'
+import {
+  defaultOpForSpec,
+  isRangeSpec,
+  libraries,
+  operators,
+  sorts,
+  type Rule,
+  type Spec,
+  type Search,
+} from './model'
 import { Dialog, Options, message } from './widgets'
 import { interval } from './units'
 import { compileRule } from './query'
@@ -19,7 +28,7 @@ function Editor({
   const [text, search] = useState('')
   const [slug, choose] = useState(initial?.attr ?? specs[0].attr_slug)
   const [op, operator] = useState<Rule['op']>(
-    initial?.op ?? (specs[0].numeric_count ? 'covers' : 'in'),
+    initial?.op ?? defaultOpForSpec(specs[0]),
   )
   const [values, set] = useState<string[]>(initial?.values ?? [])
   const [extra, custom] = useState('')
@@ -89,7 +98,7 @@ function Editor({
               )
               if (first && first.attr_slug !== slug) {
                 choose(first.attr_slug)
-                reset(first.numeric_count ? 'covers' : 'in')
+                reset(defaultOpForSpec(first))
               }
             }}
           />
@@ -99,10 +108,9 @@ function Editor({
           size={5}
           value={slug}
           onChange={(e) => {
+            const nextSpec = specs.find((a) => a.attr_slug === e.target.value)
             choose(e.target.value)
-            reset(
-              specs.find((a) => a.attr_slug === e.target.value)?.numeric_count ? 'covers' : 'in',
-            )
+            reset(defaultOpForSpec(nextSpec))
           }}
         >
           {list.map((a) => (
@@ -145,7 +153,7 @@ function Editor({
                     }}
                   />
                 </label>
-              ) : op === 'covers' ? (
+              ) : op === 'covers' || op === 'within' ? (
                 <>
                   {input(0, 'Minimum')}
                   {input(1, 'Maximum')}
@@ -154,6 +162,29 @@ function Editor({
                 input(0, 'Value')
               )}
             </div>
+            {op === 'covers' && spec.numeric_count > 0 && !isRangeSpec(spec) && (
+              <p className="examples" role="note">
+                Samples for <strong>{spec.attr_name}</strong> are single values, not ranges —{' '}
+                <em>Covers range</em> requires parts rated across a full <code>min~max</code> span.{' '}
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => operator('within')}
+                >
+                  Use Between
+                </button>{' '}
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => {
+                    operator('min')
+                    set(values[1] ? [values[1]] : values[0] ? [values[0]] : [])
+                  }}
+                >
+                  Use At least ≥
+                </button>
+              </p>
+            )}
             {op === 'in' ? (
               <div className="wrap">
                 {[...new Set([...samples, ...values])].map((v) => (
@@ -209,8 +240,8 @@ export function Filters({
                 <button onClick={() => setEdit(i)}>
                   {name}
                   <code>
-                    {{ covers: 'covers', min: '≥', max: '≤', eq: '=', in: 'in' }[r.op]}{' '}
-                    {r.values.join(r.op === 'covers' ? ' … ' : ', ')}
+                    {{ within: 'between', covers: 'covers', min: '≥', max: '≤', eq: '=', in: 'in' }[r.op]}{' '}
+                    {r.values.join(r.op === 'covers' || r.op === 'within' ? ' … ' : ', ')}
                   </code>
                   <ChevronDown />
                 </button>

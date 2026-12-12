@@ -51,13 +51,31 @@ export type Detail = Part & {
   attrs_json: string
 }
 export const operators = {
-  covers: 'Covers range',
+  within: 'Between (min..max)',
+  covers: 'Covers range [lo..hi]',
   min: 'At least ≥',
   max: 'At most ≤',
   eq: 'Exact =',
   in: 'One of',
 }
 export type Rule = { attr: string; op: keyof typeof operators; values: string[] }
+
+const RANGE_SAMPLE_RE = /[~±]|\.\.|\+\/-/
+export function isRangeSpec(spec?: Spec): boolean {
+  if (!spec || !spec.numeric_count) return false
+  try {
+    const samples: unknown = JSON.parse(spec.sample_values_json)
+    if (!Array.isArray(samples) || !samples.length) return false
+    const rangeHits = samples.filter((s) => typeof s === 'string' && RANGE_SAMPLE_RE.test(s)).length
+    return rangeHits / samples.length >= 0.25
+  } catch {
+    return false
+  }
+}
+export function defaultOpForSpec(spec?: Spec): Rule['op'] {
+  if (!spec || !spec.numeric_count) return 'in'
+  return isRangeSpec(spec) ? 'covers' : 'within'
+}
 export const libraries = {
   all: 'All',
   basic: 'Basic',

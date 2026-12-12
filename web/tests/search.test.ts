@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseSiValue, formatSiValue } from '../src/units.ts'
 import { buildSearch, compileRule, readonlyQuery } from '../src/query.ts'
-import { blank, presets, type Manifest } from '../src/model.ts'
+import { blank, defaultOpForSpec, isRangeSpec, presets, type Manifest, type Spec } from '../src/model.ts'
 
 test('SI inputs use base units and case-sensitive prefixes', () => {
   const examples: Record<string, number> = {
@@ -40,6 +40,12 @@ test('Range endpoints, exact tolerance and categorical comparisons', () => {
     compileRule({ attr, op: 'covers', values: ['12V', '-1V'] }).condition,
     'val_min <= -1 AND val_max >= 12',
   )
+  assert.equal(
+    compileRule({ attr, op: 'within', values: ['10V', '5V'] }).condition,
+    'val_min >= 5 AND val_max <= 10',
+  )
+  assert.throws(() => compileRule({ attr, op: 'covers', values: ['5V'] }))
+  assert.throws(() => compileRule({ attr, op: 'within', values: ['5V'] }))
   assert.equal(compileRule({ attr, op: 'min', values: ['1V'] }).condition, 'val_max >= 1')
   assert.equal(compileRule({ attr, op: 'max', values: ['1V'] }).condition, 'val_min <= 1')
   assert.equal(
@@ -47,6 +53,42 @@ test('Range endpoints, exact tolerance and categorical comparisons', () => {
     'val_min <= 10.0001 AND val_max >= 9.9999',
   )
   assert.match(compileRule({ attr, op: 'in', values: ["A'B", 'X7R'] }).condition, /'a''b', 'x7r'/)
+
+  const scalarVoltage: Spec = {
+    attr_slug: 'supply_voltage',
+    attr_name: 'Supply Voltage',
+    unit_type: 'voltage',
+    numeric_count: 10565,
+    part_count: 10565,
+    min_val: 1.5,
+    max_val: 60,
+    sample_values_json: '["5.5V","6V","30V","20V","40V","15V"]',
+  }
+  const rangeVcm: Spec = {
+    attr_slug: 'vcm_common_mode_voltage',
+    attr_name: 'Vcm - Common Mode Voltage',
+    unit_type: 'voltage',
+    numeric_count: 1514,
+    part_count: 1514,
+    min_val: -22,
+    max_val: 1200,
+    sample_values_json: '["-300mV~26V","-4V~80V","0V~36V","-2V~70V"]',
+  }
+  const categorical: Spec = {
+    attr_slug: 'output_type',
+    attr_name: 'Output Type',
+    unit_type: 'identifier',
+    numeric_count: 0,
+    part_count: 41228,
+    min_val: null,
+    max_val: null,
+    sample_values_json: '["Fixed","Adjustable"]',
+  }
+  assert.equal(isRangeSpec(scalarVoltage), false)
+  assert.equal(defaultOpForSpec(scalarVoltage), 'within')
+  assert.equal(isRangeSpec(rangeVcm), true)
+  assert.equal(defaultOpForSpec(rangeVcm), 'covers')
+  assert.equal(defaultOpForSpec(categorical), 'in')
 })
 
 const m = {

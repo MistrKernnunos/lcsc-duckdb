@@ -13,6 +13,9 @@ export function compileRule(rule: Rule, spec?: Spec) {
     const list = values.map((v) => quote(v.toLowerCase())).join(', ')
     return { condition: `(lower(raw_value) IN (${list}) OR lower(val_text) IN (${list}))`, values }
   }
+  if ((op === 'covers' || op === 'within') && values.length < 2) {
+    throw Error('Enter both minimum and maximum values.')
+  }
   const numeric = values
     .map((v) => {
       const n = parseSiValue(v, spec?.unit_type)
@@ -26,6 +29,7 @@ export function compileRule(rule: Rule, spec?: Spec) {
   const [lo, hi] = numeric
   const delta = lo === 0 ? 1e-12 : Math.abs(lo) * 1e-5
   const condition = {
+    within: `val_min >= ${lo} AND val_max <= ${hi}`,
     covers: `val_min <= ${lo} AND val_max >= ${hi}`,
     min: `val_max >= ${lo}`,
     max: `val_min <= ${lo}`,
@@ -91,7 +95,7 @@ export function buildSearch(base: string, m: Manifest, s: Search, specs: Spec[],
     if (!files) throw Error('Pick a category first.')
     const spec = specs.find((a) => a.attr_slug === rule.attr)
     const { condition, values } = compileRule(rule, spec)
-    const range = rule.op === 'covers'
+    const range = rule.op === 'covers' || rule.op === 'within'
     if (range) {
       cols.push(`a${i}.val_min AS lo${i}`, `a${i}.val_max AS hi${i}`)
       ranges.push({
