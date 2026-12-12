@@ -1,11 +1,5 @@
 {
-  // Cloudflare Workers Static Assets: serves the Vite build in ./dist.
-  // The Parquet catalog lives on R2 behind https://data.lcsc-db.dev; build with
-  //   VITE_DATA_BASE_URL=https://data.lcsc-db.dev npm run build
-  "name": "lcsc-duckdb-web",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+  "name": "lcsc-partscope",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
 }

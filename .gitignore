@@ -21,3 +21,4 @@ web/public/data/
 .wrangler/
 web/public/duckdb-extensions/
 web/.local-analytics.jsonl
+web/public/duckdb/

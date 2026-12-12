@@ -1,15 +1,317 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import "@fontsource/barlow-semi-condensed/400.css";
-import "@fontsource/barlow-semi-condensed/500.css";
-import "@fontsource/barlow-semi-condensed/600.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
-import "./styles.css";
-import App from "./App";
+import { createRoot } from 'react-dom/client'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ChevronRight,
+  ChevronDown,
+  Search as Lens,
+  PanelLeft,
+  RotateCcw,
+  Terminal,
+  Database,
+} from 'lucide-react'
+import type { Catalog } from './database'
+import { Brand, Presets } from './Chrome'
+import { route } from './routes'
+import { Landing } from './Landing'
+import { blank, presets, type Search, number } from './model'
+import { buildSearch } from './query'
+import { Results } from './Results'
+import { Filters } from './Filters'
+import { Console } from './Drawers'
+import { Dialog, message } from './widgets'
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+import '@fontsource/ibm-plex-sans/latin-400.css'
+import '@fontsource/ibm-plex-sans/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-600.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import './style.css'
+import './landing.css'
+import './instrument.css'
+
+function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => void }) {
+  const { manifest: m, subs } = db
+  const [filter, set] = useState(''),
+    [expanded, expand] = useState(s.category)
+  useEffect(() => {
+    expand(s.category)
+    set('')
+  }, [s.category, s.sub])
+  const q = filter.toLowerCase().trim()
+  const groups = m.categories
+    .map((c) => {
+      const matches = c.category.toLowerCase().includes(q)
+      return {
+        ...c,
+        matches,
+        children: subs.filter(
+          (a) => a.category === c.category && (matches || a.subcategory.toLowerCase().includes(q)),
+        ),
+      }
+    })
+    .filter((c) => c.matches || c.children.length)
+    .sort((a, b) => a.category.localeCompare(b.category))
+  return (
+    <div className="tree">
+      <div className="totals">
+        <h2>
+          <Database />
+          LCSC catalog
+        </h2>
+        <p>{number(m.totals.components)} parts</p>
+        <small>
+          {number(m.totals.in_stock)} in stock / {number(m.totals.basic_in_stock)} Basic
+        </small>
+      </div>
+      <div className="find">
+        <Lens />
+        <input
+          aria-label="Find categories"
+          type="search"
+          placeholder="Find categories"
+          value={filter}
+          onChange={(e) => set(e.target.value)}
+        />
+      </div>
+      <div className="treehead">
+        <span>Category</span>
+        <span>In stock</span>
+        <span>Basic</span>
+      </div>
+      <nav aria-label="Categories">
+        <button className="all" aria-current={!s.category} onClick={() => pick(blank)}>
+          All in-stock parts
+        </button>
+        {groups.map((c) => {
+          const open = expanded === c.category || !!q
+          return (
+            <div key={c.category}>
+              <div className="branch" data-active={s.category === c.category}>
+                <button
+                  className="expander"
+                  aria-label={'Expand ' + c.category}
+                  aria-expanded={open}
+                  onClick={() => {
+                    expand(open ? '' : c.category)
+                    if (q) set('')
+                  }}
+                >
+                  {open ? <ChevronDown /> : <ChevronRight />}
+                </button>
+                <button
+                  className="node"
+                  disabled={!c.in_stock}
+                  aria-current={s.category === c.category && !s.sub}
+                  onClick={() => {
+                    expand(c.category)
+                    pick({ ...blank, category: c.category })
+                  }}
+                >
+                  <span>{c.category}</span>
+                  <code>{number(c.in_stock_parts)}</code>
+                  <code>{number(c.basic_parts)}</code>
+                </button>
+              </div>
+              {open &&
+                c.children.map((a) => (
+                  <button
+                    key={a.subcategory}
+                    disabled={!a.in_stock_parts}
+                    className="node sub"
+                    aria-current={s.category === a.category && s.sub === a.subcategory}
+                    onClick={() => pick({ ...blank, category: a.category, sub: a.subcategory })}
+                  >
+                    <span>{a.subcategory}</span>
+                    <code>{number(a.in_stock_parts)}</code>
+                    <code>{number(a.basic_parts)}</code>
+                  </button>
+                ))}
+            </div>
+          )
+        })}
+        {!groups.length && <p>No categories found. Try fewer words.</p>}
+      </nav>
+      <footer>
+        {(m.catalog_built_at || m.generated_at).slice(0, 10)} / Loaded in {db.ms} ms
+      </footer>
+    </div>
+  )
+}
+function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
+  const [s, set] = useState<Search>(
+    () =>
+      initial ??
+      (db.subs.some((a) => a.subcategory === presets[1].search.sub && a.in_stock_parts)
+        ? presets[1].search
+        : blank),
+  )
+  const [page, go] = useState(0),
+    [drawer, open] = useState(''),
+    [term, type] = useState(s.query)
+  function select(next: Search) {
+    document.querySelector('main')?.scrollTo(0, 0)
+    set(next)
+    type(next.query)
+    go(0)
+    open('')
+  }
+  function change(patch: Partial<Search>) {
+    set({ ...s, ...patch })
+    go(0)
+  }
+  const specs = useMemo(() => db.specs(s.category, s.sub), [db, s.category, s.sub])
+  const compiled = useMemo(() => {
+    try {
+      return { plan: buildSearch(db.base, db.manifest, s, specs, page) }
+    } catch (e) {
+      return { error: message(e) }
+    }
+  }, [db, s, specs, page])
+  const { plan } = compiled
+  const tree = <Tree db={db} s={s} pick={select} />
+  const close = () => open('')
+  return (
+    <>
+      <header>
+        <Brand />
+        <button className="mobile" onClick={() => open('tree')} aria-label="Open categories">
+          <PanelLeft />
+        </button>
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            select({ ...blank, query: term.trim() })
+          }}
+        >
+          <Lens />
+          <input
+            type="search"
+            aria-label="Search all parts"
+            placeholder="MPN, LCSC code or keywords"
+            value={term}
+            onChange={(e) => type(e.target.value)}
+          />
+          <button>Search</button>
+        </form>
+        <button className="sql" onClick={() => open('sql')}>
+          <Terminal />
+          SQL<span> Workbench</span>
+        </button>
+      </header>
+      <aside>{tree}</aside>
+      <main>
+        <Presets
+          selected={s}
+          choose={select}
+          enabled={(search) =>
+            db.manifest.categories.some((c) => c.category === search.category && c.in_stock)
+          }
+        />
+        <div className="controls">
+          <div className="bar heading">
+            <div>
+              {s.sub && (
+                <button
+                  className="parent"
+                  onClick={() => select({ ...blank, category: s.category })}
+                >
+                  {s.category}
+                  <ChevronRight />
+                </button>
+              )}
+              <h1>
+                {s.sub ||
+                  s.category ||
+                  (s.query ? 'Results for “' + s.query + '”' : 'All in-stock parts')}
+              </h1>
+            </div>
+            <button onClick={() => select(blank)}>
+              <RotateCcw />
+              Reset
+            </button>
+          </div>
+          <Filters key={s.category + s.sub} s={s} change={change} specs={specs} />
+        </div>
+        {plan ? (
+          <Results
+            db={db}
+            plan={plan}
+            page={page}
+            qty={s.qty}
+            clear={() => select({ ...blank, category: s.category, sub: s.sub })}
+            go={(p) => {
+              go(p)
+              document.querySelector('main')?.scrollTo(0, 0)
+            }}
+          />
+        ) : (
+          <p className="notice" role="alert">
+            {compiled.error}
+          </p>
+        )}
+      </main>
+      {drawer === 'tree' && (
+        <Dialog title="Categories" kind="categories" close={close}>
+          {tree}
+        </Dialog>
+      )}
+      {drawer === 'sql' && (
+        <Console
+          db={db}
+          category={s.category}
+          sql={plan?.sql ?? 'SELECT * FROM category_stats LIMIT 20'}
+          close={close}
+        />
+      )}
+    </>
+  )
+}
+function App() {
+  const [url, setUrl] = useState(() => new URL(location.href))
+  useEffect(() => {
+    const sync = () => setUrl(new URL(location.href))
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+  const workbench = route(url)
+  const [db, set] = useState<Catalog>(),
+    [error, warn] = useState('')
+  useEffect(() => {
+    import('./database')
+      .then(({ boot }) => boot())
+      .then(set)
+      .catch((e) => warn(message(e)))
+  }, [])
+  if (!workbench) return <Landing db={db} />
+  if (db) return <Bench key={url.href} db={db} initial={workbench.search} />
+  return (
+    <>
+      <header>
+        <Brand />
+      </header>
+      <div className="startup">
+        {error ? (
+          <>
+            <h1>Catalog unavailable</h1>
+            <p role="alert">{error}</p>
+            <p>
+              Export from the repository root, then reload. For a hosted catalog, check{' '}
+              <code>VITE_DATA_BASE_URL</code> and HTTP range access.
+            </p>
+            <pre>lcsc-db export-web web/public/data</pre>
+            <button className="primary" onClick={() => location.reload()}>
+              Reload catalog
+            </button>
+          </>
+        ) : (
+          <>
+            <h1 role="status">Loading the LCSC catalog…</h1>
+            <div className="loading" />
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

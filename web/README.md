@@ -1,52 +1,84 @@
-# lcsc-duckdb web workbench
+# Partscope
 
-A browser frontend for the `lcsc-db export-web` Parquet catalog. DuckDB-Wasm runs in the tab and
-reads the ZSTD Parquet partitions over HTTP Range requests, so there is no backend server.
-Design rationale: [DESIGN.md](./DESIGN.md).
+Partscope searches the in-stock files from `lcsc-db export-web` in the browser.
+It uses one local DuckDB-Wasm EH worker. It needs no Python server or cross-origin
+isolation headers.
 
 ## Run locally
 
+Use Node 24 and a populated catalog. From the repository root run
+
 ```sh
-lcsc-db export-web web/public/data   # once, from the repo root (needs a synced catalog)
+uv run lcsc-db export-web web/public/data
 cd web
 npm install
-npm run dev                          # http://localhost:5173
+npm run dev
 ```
 
-`npm run dev` and `npm run build` first run `scripts/fetch-duckdb-extensions.mjs`, which copies DuckDB's
-signed `parquet` extension for the pinned DuckDB-Wasm version into `public/duckdb-extensions/`
-(gitignored). At runtime the app loads it from its own origin, so the page needs no third-party CDN.
-If that copy is missing, DuckDB falls back to `extensions.duckdb.org` and the startup log says so.
+The install script fetches the official Parquet extension for DuckDB-Wasm
+1.32.0, checks its SHA-256 and caches it in `public/duckdb`. If install
+scripts are disabled, run `node extension.mjs` before development or build.
+Update the extension version and digest alongside any engine upgrade. The
+worker, engine, Parquet extension and IBM Plex fonts all ship with the app.
 
-## Configuration
+## Overview and deep links
 
-| Variable             | Default | Meaning |
-|----------------------|---------|---------|
-| `VITE_DATA_BASE_URL` | `/data` | Folder holding `manifest.json` and the Parquet partitions. Relative values resolve against `window.location.origin`. |
+The overview at `/` compares five current sense amplifiers from the 2026-12-12
+CDFER snapshot while DuckDB-Wasm loads. Select a chip and drag the LO and HI
+dials, or use the arrow keys to step by 1 V. **Find matches** applies the
+displayed bounds and a 400 kHz bandwidth floor to the loaded in-stock catalog.
+**Random part** samples the active catalog.
 
-## Deploy (Cloudflare Workers Static Assets + R2)
+Open `/search` or `/#/search` for the default bench. The existing `/app` and
+`/#/workbench` links still work. Use `/search?q=C2060769` for a lookup or
+`/search?preset=ldo`, `/search?preset=current-sense` and
+`/search?preset=resistor` for the tickets. Append `&lo=-1&hi=12` to the
+current-sense link to set the voltage window in volts and sort by unit price.
+The Partscope wordmark returns to the overview. History routes need an
+index fallback, enabled in the Workers static asset configuration.
 
-```sh
-VITE_DATA_BASE_URL=https://data.lcsc-db.dev npm run build   # drops dist/data automatically
-npx wrangler deploy                                          # uses wrangler.jsonc, serves ./dist
-```
+## Using the workbench
 
-- `duckdb-eh.wasm` is about 36 MB, above the 25 MiB per-file asset limit. The build gzips it to `*.wasm.gz`
-  (about 8 MB) and the app inflates it in the browser with `DecompressionStream`. The single-threaded
-  `eh` bundle needs no COOP/COEP headers.
-- Upload the export folder to the R2 bucket behind `data.lcsc-db.dev`, and give the bucket a CORS rule that allows
-  `GET` and `HEAD` from the app's origin with the `Range` request header, and exposes `Content-Length`,
-  `Content-Range`, `Accept-Ranges` and `ETag`.
+The amplifier preset opens when its subcategory is available. The top search
+always starts a new global lookup. Select a category to work with its
+parameters. Select an existing parameter to change it. The brass segment is
+the required interval and the teal trace is the part's range. Each axis spans
+the current result page and target. The two endpoints below the bar are the
+part's actual bounds.
 
-## Notes
+As in `CatalogDB.search`, minimum tests the upper bound, maximum tests the
+lower bound and exact tests inclusion of the point with a 0.001% tolerance.
+Use **Covers range** to require both endpoints. The LDO preset uses a 9 V
+supply ceiling check. Confirm the lower input limit in the datasheet.
 
-- `@duckdb/duckdb-wasm` is pinned to `1.29.0`. In testing against a strict Range server, 1.30.0, 1.31.0, 1.32.0 and
-  1.33.1-dev57 each downloaded every Parquet file in full (32 MB before the first result), while 1.29.0 reads only the
-  footer, the pruned row groups and the projected columns (about 5.6 MB including startup metadata for the LDO preset).
-  Revisit this when upgrading.
-- `vite` and `vite preview` serve `/data` through a small Range-correct middleware (`vite.config.ts`), because
-  Vite's static server answers `Range: bytes=0-0` with the whole file.
-- List queries project only list columns. `price_json`, `attrs_json` and the part's attribute rows are read only when
-  the detail drawer opens.
-- Copy SQL gives the exact query that ran, with absolute Parquet URLs, so it also runs in the DuckDB CLI.
-  Copy CLI and Copy filter JSON produce `lcsc-db search` and MCP `search_parts` arguments with the same filters.
+The SQL drawer starts with the current page query. Copy a source to reuse
+its `read_parquet(...)` expression. Run a single read-only statement.
+The result grid shows at most 500 rows. List queries avoid raw JSON. The
+details drawer reads one component and its attributes on demand.
+
+Copy CLI produces `lcsc-db search` arguments quoted for PowerShell. Use
+UTF-8 output when redirecting the CLI on Windows (`$env:PYTHONIOENCODING="utf-8"`).
+The CLI uses substring matching for category and package and can also search
+raw attributes, so it may return more results than the browser's exact category
+and package filters. Use Copy SQL to reproduce the exact browser selection.
+Copy filter JSON includes the search settings and SI values in base units.
+
+## Build and host
+
+Run `npx tsc --noEmit`, `npm test` and `npm run build`. To exercise the
+production files with a local catalog containing the three presets and
+C2060769, run `npx playwright install chromium` and `npm run smoke`. The
+test can also use an installed Chromium executable via `CHROME_PATH`. It
+serves the build on a temporary loopback port and checks real byte-range reads.
+
+Wrangler serves `dist` as static assets. Vite gzip-compresses the EH binary
+under a `.wasm.bin` name to stay under the [Workers per-file limit](https://developers.cloudflare.com/workers/platform/limits/).
+The browser decompresses it before instantiation.
+
+For a separate catalog host, build in a checkout without `public/data` and
+set `VITE_DATA_BASE_URL` to the directory containing `manifest.json`. The
+default is `/data`. Export paths already include any version prefix. Serve
+Parquet without transfer compression, support HEAD and GET with byte ranges,
+and expose Content-Length, Accept-Ranges and Content-Range to the app origin.
+Allow Range in cross-origin requests. Publish the partitions before the
+manifest. Check individual file sizes before hosting catalog files on Workers.

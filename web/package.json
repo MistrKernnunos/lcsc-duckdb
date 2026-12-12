@@ -1,31 +1,35 @@
 {
-  "name": "lcsc-duckdb-web",
+  "name": "partscope",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "fetch-extensions": "node scripts/fetch-duckdb-extensions.mjs",
-    "predev": "node scripts/fetch-duckdb-extensions.mjs",
+    "postinstall": "node extension.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/fetch-duckdb-extensions.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "deploy": "VITE_DATA_BASE_URL=https://data.lcsc-db.dev npm run build && wrangler deploy"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
-    "@duckdb/duckdb-wasm": "1.29.0",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@duckdb/duckdb-wasm": "1.32.0",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@fontsource/ibm-plex-sans": "^5.2.0",
+    "@fontsource/silkscreen": "^5.3.1",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "playwright": "^1.60.0",
+    "prettier": "^3.7.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
   }
 }
