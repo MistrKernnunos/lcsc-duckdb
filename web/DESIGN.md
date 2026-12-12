@@ -77,50 +77,67 @@ made the display answer a concrete question about how much margin each part
 leaves on either side of the requested window. No ornamental charts, shadows,
 or colour-coded price badges compete with that comparison.
 
-## Landing page design plan & self-critique
+## Landing page · Spec-O-Matic PS–05
 
-Use the bench palette unchanged. Marine #102F42 holds the graticule, brass
-#FFCB59 marks the movable interval and probe #006F69 identifies controls.
-Reverse the probe to sea glass #65E1CD on marine. Use enamel #EFF4F6 for
-the preset rail and porcelain #FFFFFF for the page. Set the left-aligned
-headline and controls in IBM Plex Sans, with IBM Plex Mono for part numbers,
-measurements, code and the Partscope mark. Keep prose lines short.
+The cover is a mail-order electronics kit on a sheet of dotted bench paper.
+The product photo is a working instrument. A waving chip on the phosphor
+display doubles as the mark in the masthead. The punched carrier strip holds
+five parts, and the three perforated tickets below it open real searches.
+Inline SVG supplies the packages, mascot, mark and pen strokes. The vents,
+bevels, screws, scan lines and knurled dials are CSS.
 
-Open the bench at the moment an engineer checks whether a phase node can
-swing below ground. Give the calibrated display more than half the width.
-Keep the lookup next to it, then use the bench's circuit symbols to open
-other searches. On phones stack the lookup and display, put the bounds
-beside each trace and keep the whole ruler in view.
+### Ink and lettering
 
-```
-[trace] Partscope                       Interfaces   GitHub   Open workbench
-                                  +----------------------------------------+
-Find parts that                   | Current sense            >= 400 kHz    |
-cover your range.                 | Common-mode voltage    [-1 V] [12 V]   |
-                                  |              -20  0  20  40  60  80   |
-[ MPN or LCSC code   ][Search]    | INA240A2PWR       |=====|=========     |
-                                  | MAX4172ESA+T      | ----|---           |
-                                  | ...               |     |              |
-                                  | Sample matches          Search catalog |
-                                  +----------------------------------------+
-[ regulator circuit          | amplifier circuit        | resistor circuit ]
-Check both limits                 Two datasheet ranges against the same node
-One catalog, every interface      [switches / one copyable search]
-Parquet delivery                  source, partitions, byte ranges, engines
-```
+| Ink | Hex | Use |
+| --- | --- | --- |
+| Bench paper | #F8F6EA | Page, preset tickets and raised key |
+| Carbon | #191A19 | Rules, lettering and hard contact shadows |
+| Blueprint | #1748D8 | Second headline line, sketches and search key |
+| Safety orange | #FF7137 | Case and three rays off the headline |
+| Phosphor | #91FFB4 | Covered range on the dark display |
+| Coral | #FF9979 | Missed limit on the same display |
 
-Drag either brass cursor or translate the window as a unit. Arrow keys
-adjust the endpoints independently. Compare each sample's real limits
-in volts against both edges, keeping excluded parts in place as muted
-references. Show a text verdict as well as colour. Carry both limits and
-the bandwidth floor to a live search. Keep this instrument usable before
-the worker starts and if the data host is unavailable.
+Anton sets the two-line poster headline and the slanted model name. Space
+Grotesk handles controls and reading text. IBM Plex Mono keeps the measurements,
+MPNs and code aligned with the workbench. Silkscreen gets one word on the CRT.
+Caveat is reserved for the pencilled instruction under the unit. All fonts ship
+with the app. Open a search and the original marine bench takes over, with
+its full-width table and shared range axes.
+
+### How to play
+
+Pick the fourth pocket at the default −1 to 12 V. MAX4172ESA+T reports
+“Blind below 0 V”. Turn LO up one volt and the face smiles. Drag a dial right
+or up to increase, down or left to decrease. The buttons and arrows step by
+1 V, Page Up and Page Down by 10 V. Home and End reach the current stops.
+Each dial stops one volt short of the other. Reset restores the default
+window and leaves the chosen chip in the socket.
+
+All five indicators evaluate both inclusive common-mode limits on each
+change. The readout shows the selected part’s catalog interval above the
+requested window. Its MPN opens a code lookup. Find matches sends the window
+and the 400 kHz bandwidth floor to /search, sorted by lowest unit price.
+The five fixed examples work before the worker starts. Random part waits
+for the active catalog, samples one in-stock row on demand and reveals its
+code and MPN before opening anything.
+
+The catalog notes separate the reference jlcparts export from the active
+manifest. Presets and the five interface examples keep their own repeatable
+inputs even when a dial moves. The interface examples share one browser
+handoff. Every code block has a copy button.
 
 ### Self-critique
 
-The first sketch put an isolated slider above a list of winners. It could
-have been a price filter, and dropping rejected rows hid the precise moment
-a part stopped working. Extend both cursors through fixed, aligned traces
-so the uncovered gap stays visible. Cut the second showcase of interface
-cards. Switch one example between tools and keep the measured export sizes
-beside their pipeline stages, separate from the active catalog counts.
+A smiling chip makes a binary decision easy to read, but hides how far each
+alternative extends past the requested window. Keep all five outcomes on
+the tape, print the selected limits, and leave precise comparison to the
+workbench. A pass here means common-mode coverage for these samples. It
+doesn't predict damage, noise performance or suitability for a circuit.
+
+At 390 px the lookup comes first and the tester stays in one piece. The
+smallest markings are the model label and package data. The separate step
+buttons avoid requiring fine touch movement. Text diagnoses, checkmarks
+and crosses preserve the verdict without colour. Reduced motion stops the
+wave, blink and hop. The first render inherited the SQL dialog height and
+left a large gap below the tape. A separate dial-bank selector and a smoke
+check on the case proportions guard against that regression.

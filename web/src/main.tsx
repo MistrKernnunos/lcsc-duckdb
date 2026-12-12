@@ -27,6 +27,7 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import './landing.css'
+import './instrument.css'
 
 function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => void }) {
   const { manifest: m, subs } = db
@@ -282,7 +283,7 @@ function App() {
       .then(set)
       .catch((e) => warn(message(e)))
   }, [])
-  if (!workbench) return <Landing />
+  if (!workbench) return <Landing db={db} />
   if (db) return <Bench key={url.href} db={db} initial={workbench.search} />
   return (
     <>

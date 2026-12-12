@@ -1,7 +1,7 @@
 import { blank, presets, type Search } from './model.ts'
 
 export function rangePath(lo: number, hi: number) {
-  return `/app?preset=current-sense&lo=${lo}&hi=${hi}`
+  return `/search?preset=current-sense&lo=${lo}&hi=${hi}`
 }
 
 // null means overview. An unspecified search lets the catalog choose its default.
@@ -36,7 +36,7 @@ export function route(url: URL): { search?: Search } | null {
     }
     return { search }
   }
-  return /^\/app\/?$/.test(url.pathname) || hash === '#/workbench' || hash === '#workbench'
+  return /^\/(app|search)\/?$/.test(url.pathname) || /^#\/?(workbench|search)\/?$/.test(hash)
     ? {}
     : null
 }

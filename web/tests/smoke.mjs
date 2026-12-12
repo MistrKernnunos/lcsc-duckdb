@@ -20,7 +20,7 @@ const server = createServer(async (req, res) => {
 
   const file = path.resolve(
     root,
-    '.' + (['/', '/app'].includes(url.pathname) ? '/index.html' : url.pathname),
+    '.' + (['/', '/app', '/search'].includes(url.pathname) ? '/index.html' : url.pathname),
   )
   if (!file.startsWith(root + path.sep) || (missing && file.endsWith('manifest.json')))
     return res.writeHead(404).end()
@@ -76,6 +76,11 @@ try {
       page.viewportSize().width,
     )
   }
+  const checkInstrument = async () => {
+    const { width, height } = await page.locator('.instrument').boundingBox()
+    assert.ok(height < width * 1.2, 'Tester controls should fit under the tape')
+    await page.mouse.move(0, 0)
+  }
   const overview = async () => {
     await page.getByRole('link', { name: 'Partscope', exact: true }).click()
     await page.locator('.instrument').waitFor()
@@ -85,7 +90,7 @@ try {
   const high = page.getByRole('slider', { name: 'Upper voltage' })
   const drag = async (control, volts) => {
     const { x, y, width, height } = await control.boundingBox()
-    const scale = (await page.locator('.graticule').boundingBox()).width / 100
+    const scale = 3
     await page.mouse.move(x + width / 2, y + height / 2)
     await page.mouse.down()
     await page.mouse.move(x + width / 2 + volts * scale, y + height / 2, { steps: 5 })
@@ -109,21 +114,34 @@ try {
   await low.waitFor()
   await page.evaluate(() => document.fonts.ready)
   await widthCheck()
-  if (process.env.CAPTURE) await page.screenshot({ path: 'dist/landing.png', fullPage: true })
+
+  await page.locator('.tape button').nth(3).click()
+  await page.getByText('Blind below 0 V').waitFor()
   await drag(low, 1)
-  await page.getByText('4 of 5 samples fit').waitFor()
-  await drag(page.locator('.target'), 3)
-  assert.equal(await low.getAttribute('aria-valuenow'), '3')
-  assert.equal(await high.getAttribute('aria-valuenow'), '15')
+  await page.getByText('4 of 5 fit').waitFor()
+  await page.getByText('Range covered').waitFor()
   await click('Reset voltage')
   await drag(high, 36)
-  await page.getByText('2 of 5 samples fit').waitFor()
-  await click('Find all matches')
+  await page.getByText('2 of 5 fit').waitFor()
+  await page.getByText('Misses both ends').waitFor()
+  await click('Find matches')
+  assert.equal(page.url(), origin + '/search?preset=current-sense&lo=-1&hi=48')
   await page.locator('.startup').waitFor()
   release()
   await results()
   await widthCheck()
   assert.match(await page.locator('.scale strong').first().innerText(), /-1 V .*48 V/)
+  await overview()
+  await page.getByText('Loaded snapshot').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await checkInstrument()
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: 'dist/landing-quirky.png', fullPage: true })
+  await click('Random part')
+  await page.locator('.rolled').waitFor({ timeout: 30000 })
+  const code = (await page.locator('.rolled').innerText()).split(' ')[0]
+  await page.locator('.rolled').click()
+  await page.locator('.results small', { hasText: code }).first().waitFor()
   await overview()
   for (const name of ['Browser', 'CLI', 'MCP server', 'Agent skill', 'DuckDB SQL']) {
     await click(name)
@@ -137,16 +155,25 @@ try {
     }
     await widthCheck()
   }
-  await page.getByRole('button', { name: /Linear regulator/ }).click()
+  await click('Run this search')
   await results()
-  assert.equal(await page.locator('.presets button[aria-pressed=true]').count(), 1)
-  await page.goBack()
+  assert.equal(page.url(), origin + '/search?preset=current-sense&lo=-1&hi=12')
+  await overview()
+  for (const [i, key] of ['ldo', 'current-sense', 'resistor'].entries()) {
+    await page.locator('.tickets button').nth(i).click()
+    await results()
+    assert.equal(page.url(), origin + '/search?preset=' + key)
+    assert.equal(await page.locator('.presets button[aria-pressed=true]').count(), 1)
+    await page.goBack()
+    await low.waitFor()
+  }
   await low.waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => window.scrollTo(0, 0))
   await widthCheck()
+  await checkInstrument()
   if (process.env.CAPTURE)
-    await page.screenshot({ path: 'dist/landing-mobile.png', fullPage: true })
+    await page.screenshot({ path: 'dist/landing-quirky-mobile.png', fullPage: true })
   for (const name of ['CLI', 'MCP server', 'Agent skill', 'DuckDB SQL', 'Browser']) {
     await click(name)
     await widthCheck()
@@ -155,7 +182,7 @@ try {
   await widthCheck()
   await click('Reset voltage')
   await low.press('ArrowRight')
-  await click('Open workbench')
+  await click('Find matches')
   await results()
   await widthCheck()
   assert.match(await page.locator('.scale strong').first().innerText(), /^0 V .*12 V/)
@@ -166,9 +193,12 @@ try {
   await page.locator('.results small', { hasText: 'C2060769' }).waitFor()
   await widthCheck()
   await overview()
-  await page.getByRole('button', { name: /^INA240A2PWR/ }).click()
+  await page.locator('.spec button').click()
   await page.locator('.results small', { hasText: 'C129949' }).waitFor()
   await page.setViewportSize({ width: 1440, height: 950 })
+  await overview()
+  await click('Open workbench')
+  await results()
   await overview()
   await lookup.fill('INA240')
   await click('Search')

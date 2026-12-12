@@ -13,8 +13,12 @@
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "1.32.0",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.2.0",
     "@fontsource/ibm-plex-sans": "^5.2.0",
+    "@fontsource/silkscreen": "^5.3.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
@@ -23,9 +27,9 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",
-    "typescript": "~5.9.3",
-    "vite": "^7.3.0",
     "playwright": "^1.60.0",
-    "prettier": "^3.7.0"
+    "prettier": "^3.7.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
   }
 }

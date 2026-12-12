@@ -10,12 +10,14 @@ const resolve = (path: string) => route(new URL(path, 'https://example.test'))
 test('overview sections and unrelated parameters stay outside the workbench', () => {
   for (const path of ['/', '/#coverage', '/?utm_source=referral#interfaces'])
     assert.equal(resolve(path), null)
-  for (const path of ['/app', '/app/', '/#/workbench']) assert.deepEqual(resolve(path), {})
+  for (const path of ['/app', '/app/', '/search', '/search/', '/#/search', '/#/workbench'])
+    assert.deepEqual(resolve(path), {})
 })
 
 test('direct links accept presets, hash queries and encoded MPNs', () => {
   presets.forEach(({ key, search }) => assert.equal(resolve('/?preset=' + key)?.search, search))
   assert.equal(resolve('/#/workbench?q=MAX4172ESA%2BT')?.search?.query, 'MAX4172ESA+T')
+  assert.equal(resolve('/#/search?q=C129949')?.search?.query, 'C129949')
   assert.equal(resolve('/app?q=C129949')?.search?.query, 'C129949')
   assert.equal(resolve('/app?preset=current-sense&lo=10&hi=2')?.search, presets[1].search)
 })

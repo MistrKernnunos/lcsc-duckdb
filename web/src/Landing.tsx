@@ -1,6 +1,13 @@
 import { useState } from 'react'
-import { Github, Search, Database, Files, Network, Cpu, Check, X } from 'lucide-react'
-import { Brand, Presets } from './Chrome'
+import { Github, Search, ArrowUpRight, ArrowRight, Dices, Crosshair } from 'lucide-react'
+import { Mark, Sketch } from './Artwork'
+import type { Catalog } from './database'
+import { presets, number } from './model'
+import { parquet } from './query'
+import '@fontsource-variable/space-grotesk'
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/caveat/latin-700.css'
+import '@fontsource/silkscreen/latin-400.css'
 import { Instrument } from './Instrument'
 import { CopyButton } from './widgets'
 import { initial } from './coverage'
@@ -60,9 +67,6 @@ function Interfaces() {
           requests.
         </p>
         <Snippet value={location.origin + example} />
-        <button className="primary" onClick={() => navigate(example)}>
-          Run this search
-        </button>
       </>
     ),
     CLI: (
@@ -104,7 +108,12 @@ function Interfaces() {
   return (
     <section className="sheet split" id="interfaces">
       <div>
-        <h2>One catalog, every interface</h2>
+        <div className="kicker">Interface guide</div>
+        <h2>
+          One search.
+          <br />
+          Five ways in.
+        </h2>
         <p>{prompt}</p>
       </div>
       <div className="examples">
@@ -117,144 +126,160 @@ function Interfaces() {
         </div>
         <div className="example" key={active}>
           {panels[active]}
+          <button className="run" onClick={() => navigate(example)}>
+            Run this search <ArrowUpRight />
+          </button>
         </div>
       </div>
     </section>
   )
 }
 
-function Limits() {
+function RandomPart({ db }: { db?: Catalog }) {
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState(false)
+  const [part, pick] = useState<{ lcsc: string; mfr_part: string }>()
+  async function draw() {
+    if (!db) return
+    wait(true)
+    warn(false)
+    try {
+      const [row] = await db.query<{ lcsc: string; mfr_part: string }>(
+        'SELECT lcsc, mfr_part FROM ' +
+          parquet(db.base, db.manifest.index.lookup_in_stock) +
+          ' USING SAMPLE 1 ROWS',
+      )
+      if (!row) throw Error()
+      pick(row)
+    } catch {
+      warn(true)
+    } finally {
+      wait(false)
+    }
+  }
   return (
-    <section className="sheet split" id="coverage">
-      <div>
-        <h2>Check both ends of the swing</h2>
-        <p>
-          A phase node swings from −1 V to 12 V. Picking one exact range in an LCSC dropdown can
-          hide wider spans. Checking only the upper limit lets a 0V~120V part through. It misses the
-          negative swing.
-        </p>
-        <p>
-          <code>covers [lo..hi]</code> tests both limits of the same attribute in SI base units.
-        </p>
-      </div>
-      <div className="comparison">
-        <div className="compare-row">
-          <strong>Input range</strong>
-          <div>
-            <b>−1 V</b>
-            <b>12 V</b>
-          </div>
-          <strong>Result</strong>
-        </div>
-        <div className="compare-row">
-          <code>0V~120V</code>
-          <div>
-            <i />
-          </div>
-          <span>
-            <X />
-            Misses −1 V
-          </span>
-        </div>
-        <div className="compare-row">
-          <code>-4V~80V</code>
-          <div>
-            <i />
-          </div>
-          <span>
-            <Check />
-            Covers
-          </span>
-        </div>
-        <Snippet value="val_min <= -1 AND val_max >= 12" />
-      </div>
-    </section>
+    <>
+      <button className="roulette" disabled={busy || !db} onClick={draw}>
+        <Dices />
+        {busy ? 'Rolling…' : 'Random part'}
+      </button>
+      <span aria-live="polite">
+        {error
+          ? 'Draw failed. Try again.'
+          : part && (
+              <button className="rolled" onClick={() => navigate('/search?q=' + part.lcsc)}>
+                {part.lcsc} · {part.mfr_part} <ArrowUpRight />
+              </button>
+            )}
+      </span>
+    </>
   )
 }
 
-function Pipeline() {
+function Tickets() {
   return (
-    <section className="sheet split">
-      <div>
-        <h2>Query static Parquet files</h2>
-        <p>
-          The query runs on your machine. The host only serves files. These sizes come from a full
-          jlcparts export and vary by snapshot.
-        </p>
+    <section className="sheet tickets" id="presets">
+      <h2 className="kicker">
+        <Crosshair /> Quick presets
+      </h2>
+      <div role="group" aria-label="Engineering presets">
+        {presets.map((p, i) => (
+          <button key={p.key} onClick={() => navigate('/search?preset=' + p.key)}>
+            <Sketch kind={p.key} />
+            <span>
+              <b>{['3.3 V LDOs', 'Current-sense amps', '10 kΩ resistors'][i]}</b>
+              <small>
+                {['≥500 mA · VIN max ≥9 V', '−1 to 12 V · ≥400 kHz', '0402 · JLCPCB Basic'][i]}
+              </small>
+            </span>
+            <ArrowUpRight />
+          </button>
+        ))}
       </div>
-      <ol className="pipeline">
-        <li>
-          <Database />
-          <div>
-            <h3>Catalog source</h3>
-            <p>
-              lcsc-duckdb reads Jan Mrázek’s <a href={upstream}>yaqwsx/jlcparts</a> archive without
-              scraping. The parser extracted 30,035,344 SI attributes from 5,906,372 parts.
-            </p>
-          </div>
-        </li>
-        <li>
-          <Files />
-          <div>
-            <h3>Partitioned ZSTD Parquet</h3>
-            <p>
-              The exporter groups parts by stock and category. In-stock files total 82 MB. The full
-              catalog takes 416 MB, with 69 MB in the largest file.
-            </p>
-          </div>
-        </li>
-        <li>
-          <Network />
-          <div>
-            <h3>Cloudflare R2 and CDN</h3>
-            <p>
-              HTTP Range requests select byte intervals. The CDN returns{' '}
-              <code>206 Partial Content</code>.
-            </p>
-          </div>
-        </li>
-        <li>
-          <Cpu />
-          <div>
-            <h3>Local execution</h3>
-            <p>
-              DuckDB-Wasm reads the ranges in a browser worker. Native DuckDB can read the same
-              files with <code>httpfs</code>.
-            </p>
-          </div>
-        </li>
-      </ol>
     </section>
   )
 }
 
-export function Landing() {
+function Notes({ db }: { db?: Catalog }) {
+  const manifest = db?.manifest
+  return (
+    <section className="sheet split notes" id="coverage">
+      <div>
+        <div className="kicker">Under the hood</div>
+        <h2>Mind the minus sign.</h2>
+        <p>
+          A 0 to 120 V amp sounds generous. Then the signal dips to −1 V. DuckDB checks both ends of
+          a single common-mode range in SI units, so a −4 to 80 V part makes the cut for −1 to 12 V.
+        </p>
+        <code>val_min &lt;= -1 AND val_max &gt;= 12</code>
+      </div>
+      <div className="logbook">
+        <h3>Catalog notes</h3>
+        <p>
+          <b>Full jlcparts export</b> · 5.9M parts, about 661k in stock and 30M parsed SI
+          attributes. The tester uses five fixed CDFER samples from 12 Dec 2026.
+        </p>
+        {manifest && (
+          <p>
+            <b>Loaded snapshot</b> · {manifest.source === 'cdfer' ? 'CDFER' : manifest.source} /{' '}
+            {(manifest.catalog_built_at || manifest.generated_at).slice(0, 10)}
+            <br />
+            {number(manifest.totals.components)} parts · {number(manifest.totals.in_stock)} in stock
+          </p>
+        )}
+        <p>
+          Zero scraping. DuckDB-Wasm runs in a browser worker and reads slices of static Parquet
+          files over HTTP.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+export function Landing({ db }: { db?: Catalog }) {
   const [range, set] = useState(initial)
   return (
     <div className="overview">
       <header>
         <div className="sheet">
-          <Brand />
-          <a href="#coverage">Range filters</a>
+          <a className="logo" href="/">
+            <Mark />
+            Partscope
+          </a>
+          <a href="#presets">Presets</a>
           <a href="#interfaces">Interfaces</a>
           <a href={repo} aria-label="GitHub">
             <Github />
-            <span>GitHub</span>
+            GitHub
           </a>
-          <button onClick={() => navigate(rangePath(...range))}>Open workbench</button>
+          <button onClick={() => navigate(rangePath(...range))}>
+            Open workbench <ArrowUpRight />
+          </button>
         </div>
       </header>
       <main>
-        <div className="sheet split hero">
-          <div>
-            <h1>Find parts that cover your range.</h1>
-            <p>Search LCSC and JLCPCB components by operating limits, package and price.</p>
+        <div className="sheet hero">
+          <div className="intro">
+            <div className="kicker">
+              <i /> LCSC / JLCPCB part finder
+            </div>
+            <h1>
+              Tiny parts.
+              <br />
+              <span>
+                Big specs.
+                <svg viewBox="0 0 74 72" aria-hidden="true">
+                  <path d="M5 32L16 1l8 3-14 30zm15 10L63 9l5 8-44 30zm8 13l43-4v8l-42 2z" />
+                </svg>
+              </span>
+            </h1>
+            <p>Search parts by operating range, package and price with DuckDB in your browser.</p>
             <form
               role="search"
               onSubmit={(e) => {
                 e.preventDefault()
                 const q = String(new FormData(e.currentTarget).get('q')).trim()
-                if (q) navigate('/app?' + new URLSearchParams({ q }))
+                if (q) navigate('/search?' + new URLSearchParams({ q }))
               }}
             >
               <Search />
@@ -263,30 +288,27 @@ export function Landing() {
                 type="search"
                 aria-label="Search all parts"
                 required
-                placeholder="MPN or LCSC code"
+                placeholder="MPN, LCSC code or keyword"
               />
-              <button className="primary">Search</button>
+              <button>
+                Search <ArrowRight />
+              </button>
             </form>
             <div className="try">
               Try{' '}
               {['INA240', 'C2060769'].map((q) => (
-                <button key={q} onClick={() => navigate('/app?q=' + q)}>
+                <button key={q} onClick={() => navigate('/search?q=' + q)}>
                   {q}
                 </button>
               ))}
+              <RandomPart db={db} />
             </div>
           </div>
           <Instrument range={range} set={set} />
         </div>
-        <div className="switch-bank">
-          <div className="sheet">
-            <h2>Open a preset</h2>
-            <Presets choose={(_, key) => navigate('/app?preset=' + key)} />
-          </div>
-        </div>
-        <Limits />
+        <Tickets />
         <Interfaces />
-        <Pipeline />
+        <Notes db={db} />
       </main>
       <footer>
         <div className="sheet">
