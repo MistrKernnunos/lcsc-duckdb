@@ -130,6 +130,24 @@ Exposed MCP tools:
 
 ---
 
+## Agent Skill (`skills/lcsc-duckdb/`)
+
+This repository ships a cross-agent skill in [`skills/lcsc-duckdb/SKILL.md`](skills/lcsc-duckdb/SKILL.md) (plus DuckDB SQL recipes in [`skills/lcsc-duckdb/references/sql-recipes.md`](skills/lcsc-duckdb/references/sql-recipes.md)) teaching agents the discovery → range-filter → SQL → BOM-audit workflow.
+
+Install into Claude Code / Codex / Antigravity:
+
+```bash
+# Via skills CLI
+npx skills add MistrKernnunos/lcsc-duckdb
+
+# Or symlink from a local clone
+ln -s /path/to/lcsc-duckdb/skills/lcsc-duckdb ~/.agents/skills/lcsc-duckdb
+ln -s ~/.agents/skills/lcsc-duckdb ~/.claude/skills/lcsc-duckdb
+ln -s ~/.agents/skills/lcsc-duckdb ~/.codex/skills/lcsc-duckdb
+```
+
+---
+
 ## DuckDB Schema
 
 * `components` — `lcsc`, `lcsc_id`, `mfr_part`, `manufacturer`, `category`, `subcategory`, `package`, `library_type`, `is_basic`, `is_preferred`, `joints`, `stock`, `price_1`, `price_10`, `price_100`, `price_1000`, `price_json`, `datasheet`, `lcsc_url`, `description`, `attrs_json`, `source`
