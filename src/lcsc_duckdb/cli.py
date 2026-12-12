@@ -12,6 +12,7 @@ import click
 from .ingest import build_duckdb_from_sqlite, download_cdfer_sqlite, download_yaqwsx_sqlite
 from .schema import default_db_path, export_parquet
 from .search import CatalogDB, parse_cli_filter
+from .web_export import export_web_parquets
 
 
 def _fmt_price(p: Optional[float]) -> str:
@@ -356,3 +357,25 @@ def export_parquet_cmd(ctx: click.Context, out_dir: Path) -> None:
     """Export all DuckDB catalog tables to ZSTD-compressed Parquet files."""
     written = export_parquet(ctx.obj["db_path"], out_dir)
     click.echo(json.dumps(written, indent=2))
+
+
+@cli.command("export-web")
+@click.argument("out_dir", type=click.Path(path_type=Path))
+@click.option("--include-oos", is_flag=True, help="Also export out-of-stock partitions and full 5.9M lookup indexes.")
+@click.option("--prefix", "version_prefix", default=None, help="Optional versioned subpath prefix (e.g. 'v/2026-12-12').")
+@click.pass_context
+def export_web_cmd(
+    ctx: click.Context,
+    out_dir: Path,
+    include_oos: bool,
+    version_prefix: Optional[str],
+) -> None:
+    """Export partitioned ZSTD Parquet files + manifest.json for DuckDB-Wasm / Cloudflare R2."""
+    summary = export_web_parquets(
+        ctx.obj["db_path"],
+        out_dir,
+        include_oos=include_oos,
+        version_prefix=version_prefix,
+        progress=lambda m: click.echo(m, err=True),
+    )
+    click.echo(json.dumps(summary, indent=2))
