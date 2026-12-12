@@ -21,8 +21,23 @@
 }
 body {
   background: white;
+  margin: 0;
 }
+body:has(.bench),
 body:has(dialog[open]) {
+  overflow: hidden;
+}
+.bench {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bench-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  position: relative;
   overflow: hidden;
 }
 code,
@@ -245,15 +260,16 @@ header form button {
 .mobile {
   display: none;
 }
-aside,
-main {
-  height: calc(100dvh - var(--head));
+.bench aside,
+.bench main {
+  height: 100%;
+  min-height: 0;
 }
-aside {
-  position: absolute;
-  left: 0;
+.bench aside {
+  flex: 0 0 var(--side);
   width: var(--side);
   border-right: 1px solid var(--line);
+  overflow: hidden;
 }
 .tree {
   display: flex;
@@ -370,10 +386,13 @@ footer {
   font-size: 12px;
   border-top: 1px solid var(--line);
 }
-main {
-  margin-left: var(--side);
-  overflow: auto;
-  scrollbar-width: thin;
+.bench main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .presets {
   display: flex;
@@ -416,8 +435,16 @@ main {
   box-shadow: inset 0 -3px var(--probe);
 }
 .controls {
-  padding: 20px var(--pad) 18px;
+  flex: 0 0 auto;
+  padding: 16px var(--pad) 14px;
   border-bottom: 1px solid var(--line);
+}
+.controls.collapsed {
+  padding-block: 10px;
+}
+.heading-actions {
+  flex-shrink: 0;
+  gap: 8px;
 }
 .parent {
   padding: 0;
@@ -470,18 +497,32 @@ main {
 }
 .source {
   display: grid;
-  grid-template-columns: 1.4fr 1.15fr 1fr 1fr 1fr 1.1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 12px;
+}
+.pkg-grid {
+  max-height: 240px;
+  overflow: auto;
+  align-content: flex-start;
+  padding: 2px 0;
+}
+.pkg-grid .chip small {
+  display: inline;
+  font-size: 11px;
+  color: inherit;
+  opacity: 0.78;
 }
 .source input,
 .values input {
   font-family: var(--mono);
 }
 .toolbar {
-  padding: 9px var(--pad);
+  flex: 0 0 auto;
+  padding: 8px var(--pad);
   flex-wrap: wrap;
-  min-height: 53px;
+  min-height: 46px;
+  border-bottom: 1px solid #e3ecef;
 }
 .toolbar strong {
   font-size: 16px;
@@ -540,10 +581,64 @@ th.num {
 .results th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3;
 }
 .results {
-  max-height: calc(100dvh - var(--head) - 48px);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sort-btn {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  justify-content: flex-start;
+  gap: 5px;
+}
+th.num .sort-btn {
+  justify-content: flex-end;
+}
+.sort-btn:hover:enabled {
+  background: transparent;
+  color: var(--probe);
+}
+.sort-btn.active {
+  color: var(--probe);
+}
+.sort-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.sort-btn svg.idle {
+  opacity: 0.38;
+}
+.sort-btn:hover svg.idle {
+  opacity: 0.85;
+}
+.scope-sort {
+  display: block;
+  position: relative;
+  text-align: center;
+  color: white;
+}
+.scope-sort:hover:enabled,
+.scope-sort.active {
+  color: var(--gold);
+  background: transparent;
+}
+.scope-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
 }
 .results th {
   height: 43px;
@@ -697,8 +792,11 @@ tr:hover .plot {
   right: -2px;
 }
 .pager {
+  flex: 0 0 auto;
   justify-content: center;
-  padding: 18px;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
+  background: white;
   font-family: var(--mono);
 }
 
@@ -921,7 +1019,7 @@ summary {
 }
 @media (max-width: 800px) {
   .source {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .presets {
     padding: 0;

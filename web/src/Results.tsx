@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Clock3 } from 'lucide-react'
-import { money, number, type Part, type Search } from './model'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react'
+import { money, number, type Part, type Search, type SortKey } from './model'
 import { type Plan, pageSize } from './query'
 import type { Catalog } from './database'
 import { CopyButton, message } from './widgets'
@@ -46,10 +46,48 @@ function axis(range: Plan['ranges'][number], rows: Part[]) {
   }
 }
 type Hit = Part & { matches: number }
+
+function SortHeader({
+  label,
+  asc,
+  desc,
+  defaultKey,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string
+  asc: SortKey
+  desc: SortKey
+  defaultKey: SortKey
+  sort: SortKey
+  onSort: (next: SortKey) => void
+  className?: string
+}) {
+  const isAsc = sort === asc
+  const isDesc = sort === desc
+  const next: SortKey = isAsc ? desc : isDesc ? asc : defaultKey
+  const ariaSort = isAsc ? 'ascending' : isDesc ? 'descending' : 'none'
+  return (
+    <th className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        className={`sort-btn${isAsc || isDesc ? ' active' : ''}`}
+        onClick={() => onSort(next)}
+      >
+        <span>{label}</span>
+        {isAsc ? <ArrowUp /> : isDesc ? <ArrowDown /> : <ArrowUpDown className="idle" />}
+      </button>
+    </th>
+  )
+}
+
 export function Results({
   db,
   plan,
   search,
+  sort,
+  onSort,
   page,
   go,
   qty,
@@ -58,6 +96,8 @@ export function Results({
   db: Catalog
   plan: Plan
   search: Search
+  sort: SortKey
+  onSort: (next: SortKey) => void
   page: number
   go: (p: number) => void
   qty: number
@@ -196,20 +236,82 @@ export function Results({
             <table>
               <thead>
                 <tr>
-                  <th>Part / Manufacturer</th>
-                  <th>Package</th>
+                  <SortHeader
+                    label="Part / Manufacturer"
+                    asc="part_asc"
+                    desc="part_desc"
+                    defaultKey="part_asc"
+                    sort={sort}
+                    onSort={onSort}
+                  />
+                  <SortHeader
+                    label="Package"
+                    asc="pkg_asc"
+                    desc="pkg_desc"
+                    defaultKey="pkg_asc"
+                    sort={sort}
+                    onSort={onSort}
+                  />
                   {axes.length ? (
-                    axes.map((a) => (
-                      <th className="scope" key={a.id}>
-                        {a.head}
-                      </th>
-                    ))
+                    axes.map((a) => {
+                      const ascKey: SortKey = `range_${a.id}_asc`
+                      const descKey: SortKey = `range_${a.id}_desc`
+                      const isAsc = sort === ascKey
+                      const isDesc = sort === descKey
+                      return (
+                        <th
+                          className="scope"
+                          key={a.id}
+                          aria-sort={isAsc ? 'ascending' : isDesc ? 'descending' : 'none'}
+                        >
+                          <button
+                            type="button"
+                            className={`sort-btn scope-sort${isAsc || isDesc ? ' active' : ''}`}
+                            onClick={() => onSort(isDesc ? ascKey : descKey)}
+                          >
+                            {a.head}
+                            <span className="scope-icon">
+                              {isAsc ? (
+                                <ArrowUp />
+                              ) : isDesc ? (
+                                <ArrowDown />
+                              ) : (
+                                <ArrowUpDown className="idle" />
+                              )}
+                            </span>
+                          </button>
+                        </th>
+                      )
+                    })
                   ) : (
                     <th>Description</th>
                   )}
-                  <th>Library</th>
-                  <th className="num">Stock</th>
-                  <th className="num">USD @{qty}</th>
+                  <SortHeader
+                    label="Library"
+                    asc="basic_first"
+                    desc="basic_last"
+                    defaultKey="basic_first"
+                    sort={sort}
+                    onSort={onSort}
+                  />
+                  <SortHeader
+                    label="Stock"
+                    asc="stock_asc"
+                    desc="stock_desc"
+                    defaultKey="stock_desc"
+                    sort={sort}
+                    onSort={onSort}
+                    className="num"
+                  />
+                  <SortHeader
+                    label={`USD @${qty}`}
+                    asc="price_asc"
+                    desc="price_desc"
+                    defaultKey="price_asc"
+                    sort={sort}
+                    onSort={onSort}
+                    className="num"
+                  />
                 </tr>
               </thead>
               <tbody>

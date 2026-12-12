@@ -1,5 +1,5 @@
 import { parseSiValue } from './units.ts'
-import type { Manifest, Rule, Search, Spec } from './model.ts'
+import { parsePackages, type Manifest, type Rule, type Search, type Spec } from './model.ts'
 
 export const quote = (s: string) => "'" + s.replaceAll("'", "''") + "'"
 export const parquet = (base: string, path: string) =>
@@ -72,7 +72,10 @@ export function buildSearch(base: string, m: Manifest, s: Search, specs: Spec[],
   where.push(`c.stock >= ${stock}`)
   if (price != null) where.push(`c.price_${s.qty} <= ${price}`)
   if (s.sub) where.push(`c.subcategory = ${quote(s.sub)}`)
-  if (s.pkg.trim()) where.push(`lower(c.package) = lower(${quote(s.pkg.trim())})`)
+  const pkgs = parsePackages(s.pkg)
+  if (pkgs.length === 1) where.push(`lower(c.package) = lower(${quote(pkgs[0])})`)
+  else if (pkgs.length > 1)
+    where.push(`lower(c.package) IN (${pkgs.map((p) => quote(p.toLowerCase())).join(', ')})`)
   const tier = {
     all: '',
     basic: 'c.is_basic',
@@ -114,11 +117,23 @@ export function buildSearch(base: string, m: Manifest, s: Search, specs: Spec[],
 ) a${i} ON a${i}.lcsc = c.lcsc`)
     return { attr: rule.attr, [rule.op]: range || rule.op === 'in' ? values : values[0] }
   })
-  const sort = {
-    stock_desc: 'c.stock DESC, c.is_basic DESC, c.price_1 ASC NULLS LAST',
+  const rangeSort = /^range_(\d+)_(asc|desc)$/.exec(s.sort)
+  const sortMap: Record<string, string> = {
+    stock_desc: 'c.stock DESC, c.is_basic DESC, unit_price ASC NULLS LAST',
+    stock_asc: 'c.stock ASC, c.is_basic DESC, unit_price ASC NULLS LAST',
     price_asc: 'unit_price ASC NULLS LAST, c.stock DESC',
+    price_desc: 'unit_price DESC NULLS LAST, c.stock DESC',
     basic_first: 'c.is_basic DESC, c.is_preferred DESC, unit_price ASC NULLS LAST, c.stock DESC',
-  }[s.sort]
+    basic_last: 'c.is_basic ASC, c.is_preferred ASC, c.stock DESC',
+    part_asc: 'upper(c.mfr_part) ASC, c.stock DESC',
+    part_desc: 'upper(c.mfr_part) DESC, c.stock DESC',
+    pkg_asc: 'lower(c.package) ASC, c.stock DESC',
+    pkg_desc: 'lower(c.package) DESC, c.stock DESC',
+  }
+  const sort =
+    rangeSort && ranges.some((r) => r.id === Number(rangeSort[1]))
+      ? `hi${rangeSort[1]} ${rangeSort[2].toUpperCase()}, lo${rangeSort[1]} ${rangeSort[2].toUpperCase()}, c.stock DESC`
+      : (sortMap[s.sort] ?? sortMap.stock_desc)
   const offset = page * pageSize
   const sql = [
     `SELECT ${cols.join(', ')}, count(*) OVER () AS matches`,

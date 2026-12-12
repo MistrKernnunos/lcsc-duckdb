@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { ChevronDown, Plus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, Package as BoxIcon, Plus, X } from 'lucide-react'
+import type { Catalog } from './database'
 import {
   defaultOpForSpec,
   isRangeSpec,
   libraries,
   operators,
-  sorts,
+  parsePackages,
   type Rule,
   type Spec,
   type Search,
@@ -27,9 +28,7 @@ function Editor({
 }) {
   const [text, search] = useState('')
   const [slug, choose] = useState(initial?.attr ?? specs[0].attr_slug)
-  const [op, operator] = useState<Rule['op']>(
-    initial?.op ?? defaultOpForSpec(specs[0]),
-  )
+  const [op, operator] = useState<Rule['op']>(initial?.op ?? defaultOpForSpec(specs[0]))
   const [values, set] = useState<string[]>(initial?.values ?? [])
   const [extra, custom] = useState('')
   const [error, warn] = useState('')
@@ -38,9 +37,13 @@ function Editor({
   )
   const spec = specs.find((a) => a.attr_slug === slug) ?? specs[0]
   const samples: string[] = JSON.parse(spec.sample_values_json)
-  function reset(o: Rule['op']) {
-    operator(o)
-    set([])
+  function switchOp(next: Rule['op'], clearValues = false) {
+    const keepBounds =
+      !clearValues &&
+      (op === 'covers' || op === 'within') &&
+      (next === 'covers' || next === 'within')
+    operator(next)
+    if (!keepBounds) set([])
     warn('')
     custom('')
   }
@@ -98,7 +101,7 @@ function Editor({
               )
               if (first && first.attr_slug !== slug) {
                 choose(first.attr_slug)
-                reset(defaultOpForSpec(first))
+                switchOp(defaultOpForSpec(first), true)
               }
             }}
           />
@@ -110,7 +113,7 @@ function Editor({
           onChange={(e) => {
             const nextSpec = specs.find((a) => a.attr_slug === e.target.value)
             choose(e.target.value)
-            reset(defaultOpForSpec(nextSpec))
+            switchOp(defaultOpForSpec(nextSpec), true)
           }}
         >
           {list.map((a) => (
@@ -134,7 +137,7 @@ function Editor({
             <div className="values">
               <label>
                 Condition
-                <select value={op} onChange={(e) => reset(e.target.value as Rule['op'])}>
+                <select value={op} onChange={(e) => switchOp(e.target.value as Rule['op'])}>
                   <Options items={operators} />
                 </select>
               </label>
@@ -166,11 +169,7 @@ function Editor({
               <p className="examples" role="note">
                 Samples for <strong>{spec.attr_name}</strong> are single values, not ranges —{' '}
                 <em>Covers range</em> requires parts rated across a full <code>min~max</code> span.{' '}
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => operator('within')}
-                >
+                <button type="button" className="chip" onClick={() => operator('within')}>
                   Use Between
                 </button>{' '}
                 <button
@@ -214,16 +213,177 @@ function Editor({
     </Dialog>
   )
 }
+
+function PackageEditor({
+  db,
+  category,
+  sub,
+  initial,
+  save,
+  close,
+}: {
+  db: Catalog
+  category: string
+  sub: string
+  initial: string[]
+  save: (pkgs: string[]) => void
+  close: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<string[]>(initial)
+  const [options, setOptions] = useState<{ name: string; count: number }[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    db.packages(category, sub)
+      .then((list) => {
+        if (active) setOptions(list)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [db, category, sub])
+
+  const q = query.trim().toLowerCase()
+  const filtered = q
+    ? options.filter((o) => o.name.toLowerCase().includes(q))
+    : options
+  const toggle = (name: string) => {
+    const lower = name.toLowerCase()
+    setSelected((prev) =>
+      prev.some((p) => p.toLowerCase() === lower)
+        ? prev.filter((p) => p.toLowerCase() !== lower)
+        : [...prev, name],
+    )
+  }
+  const has = (name: string) => selected.some((p) => p.toLowerCase() === name.toLowerCase())
+
+  return (
+    <Dialog kind="editor" title="Filter by package" close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          const trimmed = query.trim()
+          const final =
+            !selected.length && trimmed
+              ? [...new Set([...parsePackages(trimmed)])]
+              : selected
+          save(final)
+        }}
+      >
+        <label>
+          Find or enter package
+          <input
+            type="search"
+            autoFocus
+            placeholder="SOT-23-5, SOT-89, 0402, QFN…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && query.trim() && filtered.length === 0) {
+                e.preventDefault()
+                toggle(query.trim())
+                setQuery('')
+              }
+            }}
+          />
+        </label>
+        <div className="bar">
+          <small>
+            {loading
+              ? 'Loading packages…'
+              : `${filtered.length} package${filtered.length === 1 ? '' : 's'} shown`}
+            {selected.length > 0 && ` · ${selected.length} selected`}
+          </small>
+          <div className="inline">
+            {q && filtered.length > 0 && filtered.length <= 20 && (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  const next = [...selected]
+                  for (const o of filtered) {
+                    if (!has(o.name)) next.push(o.name)
+                  }
+                  setSelected(next)
+                }}
+              >
+                Select all ({filtered.length})
+              </button>
+            )}
+            {selected.length > 0 && (
+              <button type="button" className="chip" onClick={() => setSelected([])}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="wrap pkg-grid">
+          {selected
+            .filter((s) => !options.some((o) => o.name.toLowerCase() === s.toLowerCase()))
+            .map((customPkg) => (
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={true}
+                key={customPkg}
+                onClick={() => toggle(customPkg)}
+              >
+                {customPkg}
+              </button>
+            ))}
+          {filtered.slice(0, 60).map((o) => (
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={has(o.name)}
+              key={o.name}
+              onClick={() => toggle(o.name)}
+            >
+              <code>{o.name}</code>
+              <small>({o.count.toLocaleString()})</small>
+            </button>
+          ))}
+          {!loading && !filtered.length && query.trim() && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                toggle(query.trim())
+                setQuery('')
+              }}
+            >
+              Add “{query.trim()}”
+            </button>
+          )}
+        </div>
+        <button className="primary" type="submit">
+          {selected.length ? `Apply (${selected.length})` : 'Apply package filter'}
+        </button>
+      </form>
+    </Dialog>
+  )
+}
+
 export function Filters({
+  db,
   s,
   specs,
   change,
 }: {
+  db: Catalog
   s: Search
   specs: Spec[]
   change: (patch: Partial<Search>) => void
 }) {
   const [edit, setEdit] = useState<number | null>(null)
+  const [editPkg, setEditPkg] = useState(false)
+  const pkgs = parsePackages(s.pkg)
   const field = (k: keyof Search) => ({
     value: String(s[k]),
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -231,16 +391,32 @@ export function Filters({
   })
   return (
     <>
-      {s.category && (
-        <div className="wrap rules">
-          {s.rules.map((r, i) => {
+      <div className="wrap rules">
+        {pkgs.length > 0 && (
+          <div className="rule">
+            <button onClick={() => setEditPkg(true)}>
+              Package
+              <code>
+                {pkgs.length === 1 ? `= ${pkgs[0]}` : `in ${pkgs.join(', ')}`}
+              </code>
+              <ChevronDown />
+            </button>
+            <button aria-label="Remove Package" onClick={() => change({ pkg: '' })}>
+              <X />
+            </button>
+          </div>
+        )}
+        {s.category &&
+          s.rules.map((r, i) => {
             const name = specs.find((a) => a.attr_slug === r.attr)?.attr_name || r.attr
             return (
               <div key={i} className="rule">
                 <button onClick={() => setEdit(i)}>
                   {name}
                   <code>
-                    {{ within: 'between', covers: 'covers', min: '≥', max: '≤', eq: '=', in: 'in' }[r.op]}{' '}
+                    {{ within: 'between', covers: 'covers', min: '≥', max: '≤', eq: '=', in: 'in' }[
+                      r.op
+                    ]}{' '}
                     {r.values.join(r.op === 'covers' || r.op === 'within' ? ' … ' : ', ')}
                   </code>
                   <ChevronDown />
@@ -254,39 +430,52 @@ export function Filters({
               </div>
             )
           })}
-          {specs.length ? (
+        <button className="add" onClick={() => setEditPkg(true)}>
+          <BoxIcon />
+          {pkgs.length ? 'Packages' : 'Package'}
+        </button>
+        {s.category &&
+          (specs.length ? (
             <button className="add" onClick={() => setEdit(s.rules.length)}>
               <Plus />
               Parameter
             </button>
           ) : (
             <span>No recorded parameters</span>
-          )}
-          {edit !== null && (
-            <Editor
-              specs={specs}
-              initial={s.rules[edit]}
-              close={() => setEdit(null)}
-              save={(rule) => {
-                const rules = [...s.rules]
-                rules[edit] = rule
-                change({ rules })
-                setEdit(null)
-              }}
-            />
-          )}
-        </div>
-      )}
+          ))}
+        {edit !== null && (
+          <Editor
+            specs={specs}
+            initial={s.rules[edit]}
+            close={() => setEdit(null)}
+            save={(rule) => {
+              const rules = [...s.rules]
+              rules[edit] = rule
+              change({ rules })
+              setEdit(null)
+            }}
+          />
+        )}
+        {editPkg && (
+          <PackageEditor
+            db={db}
+            category={s.category}
+            sub={s.sub}
+            initial={pkgs}
+            close={() => setEditPkg(false)}
+            save={(nextPkgs) => {
+              change({ pkg: nextPkgs.join(', ') })
+              setEditPkg(false)
+            }}
+          />
+        )}
+      </div>
       <div className="source">
         <label>
           Library
           <select {...field('library')}>
             <Options items={libraries} />
           </select>
-        </label>
-        <label>
-          Package
-          <input {...field('pkg')} placeholder="Any" />
         </label>
         <label>
           Min. stock
@@ -305,12 +494,6 @@ export function Filters({
         <label>
           Max. USD
           <input type="number" step="any" min="0" placeholder="Any" {...field('price')} />
-        </label>
-        <label>
-          Sort by
-          <select {...field('sort')}>
-            <Options items={sorts} />
-          </select>
         </label>
       </div>
     </>

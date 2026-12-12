@@ -123,4 +123,24 @@ test('Global search uses versioned lookup and escapes input', () => {
   )
   assert.throws(() => readonlyQuery('SELECT 1; DELETE FROM t'))
   assert.throws(() => readonlyQuery('UPDATE t SET x=5'))
+
+  // Multi-package filter + clickable column sort keys
+  const multiPkg = buildSearch(
+    base,
+    m,
+    { ...presets[0].search, pkg: 'SOT-23-5, SOT-89-3', sort: 'pkg_desc' },
+    [],
+    0,
+  )
+  assert.match(multiPkg.sql, /lower\(c\.package\) IN \('sot-23-5', 'sot-89-3'\)/)
+  assert.match(multiPkg.sql, /ORDER BY lower\(c\.package\) DESC/)
+
+  const rangeSorted = buildSearch(
+    base,
+    m,
+    { ...presets[1].search, sort: 'range_0_desc' },
+    [],
+    0,
+  )
+  assert.match(rangeSorted.sql, /ORDER BY hi0 DESC, lo0 DESC/)
 })

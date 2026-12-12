@@ -3,17 +3,19 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronRight,
   ChevronDown,
+  ChevronUp,
   Search as Lens,
   PanelLeft,
   RotateCcw,
+  SlidersHorizontal,
   Terminal,
   Database,
 } from 'lucide-react'
 import type { Catalog } from './database'
-import { Brand, Presets } from './Chrome'
+import { Brand } from './Chrome'
 import { route } from './routes'
 import { Landing } from './Landing'
-import { blank, presets, type Search, number } from './model'
+import { blank, parsePackages, presets, type Search, number } from './model'
 import { buildSearch } from './query'
 import { Results } from './Results'
 import { Filters } from './Filters'
@@ -185,18 +187,26 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
   )
   const [page, go] = useState(0),
     [drawer, open] = useState(''),
-    [term, type] = useState(s.query)
+    [term, type] = useState(s.query),
+    [filtersOpen, setFiltersOpen] = useState(true)
   function select(next: Search) {
-    document.querySelector('main')?.scrollTo(0, 0)
+    document.querySelector('.results')?.scrollTo(0, 0)
     set(next)
     type(next.query)
     go(0)
     open('')
   }
   function change(patch: Partial<Search>) {
+    document.querySelector('.results')?.scrollTo(0, 0)
     set({ ...s, ...patch })
     go(0)
   }
+  const activeFilterCount =
+    s.rules.length +
+    (parsePackages(s.pkg).length > 0 ? 1 : 0) +
+    (s.library !== 'all' ? 1 : 0) +
+    (s.stock.trim() ? 1 : 0) +
+    (s.price.trim() ? 1 : 0)
   const specs = useMemo(() => db.specs(s.category, s.sub), [db, s.category, s.sub])
   const compiled = useMemo(() => {
     try {
@@ -209,7 +219,7 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
   const tree = <Tree db={db} s={s} pick={select} />
   const close = () => open('')
   return (
-    <>
+    <div className="bench">
       <header>
         <Brand />
         <button className="mobile" onClick={() => open('tree')} aria-label="Open categories">
@@ -237,68 +247,73 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
           SQL<span> Workbench</span>
         </button>
       </header>
-      <aside>{tree}</aside>
-      <main>
-        <Presets
-          selected={s}
-          choose={(next) => {
-            const matched = presets.find((p) => p.search === next)
-            if (matched) {
-              telemetry.track(
-                { event_type: 'preset_click', preset_id: matched.key, category: matched.search.category },
-                { immediate: true },
-              )
-            }
-            select(next)
-          }}
-          enabled={(search) =>
-            db.manifest.categories.some((c) => c.category === search.category && c.in_stock)
-          }
-        />
-        <div className="controls">
-          <div className="bar heading">
-            <div>
-              {s.sub && (
+      <div className="bench-body">
+        <aside>{tree}</aside>
+        <main>
+          <div className={`controls${filtersOpen ? '' : ' collapsed'}`}>
+            <div className="bar heading">
+              <div>
+                {s.sub && (
+                  <button
+                    className="parent"
+                    onClick={() => select({ ...blank, category: s.category })}
+                  >
+                    {s.category}
+                    <ChevronRight />
+                  </button>
+                )}
+                <h1>
+                  {s.sub ||
+                    s.category ||
+                    (s.query ? 'Results for “' + s.query + '”' : 'All in-stock parts')}
+                </h1>
+              </div>
+              <div className="inline heading-actions">
                 <button
-                  className="parent"
-                  onClick={() => select({ ...blank, category: s.category })}
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((v) => !v)}
                 >
-                  {s.category}
-                  <ChevronRight />
+                  <SlidersHorizontal />
+                  {filtersOpen
+                    ? 'Hide filters'
+                    : activeFilterCount
+                      ? `Filters (${activeFilterCount})`
+                      : 'Show filters'}
+                  {filtersOpen ? <ChevronUp /> : <ChevronDown />}
                 </button>
-              )}
-              <h1>
-                {s.sub ||
-                  s.category ||
-                  (s.query ? 'Results for “' + s.query + '”' : 'All in-stock parts')}
-              </h1>
+                <button onClick={() => select(blank)}>
+                  <RotateCcw />
+                  Reset
+                </button>
+              </div>
             </div>
-            <button onClick={() => select(blank)}>
-              <RotateCcw />
-              Reset
-            </button>
+            {filtersOpen && (
+              <Filters key={s.category + s.sub} db={db} s={s} change={change} specs={specs} />
+            )}
           </div>
-          <Filters key={s.category + s.sub} s={s} change={change} specs={specs} />
-        </div>
-        {plan ? (
-          <Results
-            db={db}
-            plan={plan}
-            search={s}
-            page={page}
-            qty={s.qty}
-            clear={() => select({ ...blank, category: s.category, sub: s.sub })}
-            go={(p) => {
-              go(p)
-              document.querySelector('main')?.scrollTo(0, 0)
-            }}
-          />
-        ) : (
-          <p className="notice" role="alert">
-            {compiled.error}
-          </p>
-        )}
-      </main>
+          {plan ? (
+            <Results
+              db={db}
+              plan={plan}
+              search={s}
+              sort={s.sort}
+              onSort={(sort) => change({ sort })}
+              page={page}
+              qty={s.qty}
+              clear={() => select({ ...blank, category: s.category, sub: s.sub })}
+              go={(p) => {
+                go(p)
+                document.querySelector('.results')?.scrollTo(0, 0)
+              }}
+            />
+          ) : (
+            <p className="notice" role="alert">
+              {compiled.error}
+            </p>
+          )}
+        </main>
+      </div>
       {drawer === 'tree' && (
         <Dialog title="Categories" kind="categories" close={close}>
           {tree}
@@ -312,7 +327,7 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
           close={close}
         />
       )}
-    </>
+    </div>
   )
 }
 function App() {

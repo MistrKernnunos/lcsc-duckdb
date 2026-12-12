@@ -82,7 +82,19 @@ export const libraries = {
   basic_or_preferred: 'Basic + Preferred',
   extended: 'Extended',
 }
-export const sorts = { stock_desc: 'Stock', price_asc: 'Price', basic_first: 'Basic first' }
+export const sorts = {
+  stock_desc: 'Stock (high → low)',
+  stock_asc: 'Stock (low → high)',
+  price_asc: 'Price (low → high)',
+  price_desc: 'Price (high → low)',
+  basic_first: 'Basic first',
+  basic_last: 'Extended first',
+  part_asc: 'Part (A → Z)',
+  part_desc: 'Part (Z → A)',
+  pkg_asc: 'Package (A → Z)',
+  pkg_desc: 'Package (Z → A)',
+}
+export type SortKey = keyof typeof sorts | `range_${number}_asc` | `range_${number}_desc`
 export type Search = {
   category: string
   sub: string
@@ -93,7 +105,10 @@ export type Search = {
   stock: string
   qty: 1 | 10 | 100 | 1000
   price: string
-  sort: keyof typeof sorts
+  sort: SortKey
+}
+export function parsePackages(raw: string): string[] {
+  return [...new Set(raw.split(',').map((p) => p.trim()).filter(Boolean))]
 }
 export const blank: Search = {
   category: '',

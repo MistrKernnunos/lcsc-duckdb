@@ -99,6 +99,26 @@ export async function boot() {
       }
       return [...map.values()].sort((a, b) => b.part_count - a.part_count)
     }
+    const pkgCache = new Map<string, Promise<{ name: string; count: number }[]>>()
+    function packages(category: string, sub: string) {
+      const key = category + '\0' + sub
+      const cached = pkgCache.get(key)
+      if (cached) return cached
+      const files = category
+        ? manifest.categories.find((c) => c.category === category)?.in_stock
+        : null
+      const source = files?.components ?? manifest.index.lookup_in_stock
+      const where = [
+        "package IS NOT NULL AND trim(package) <> ''",
+        sub && files ? 'subcategory = ' + quote(sub) : '',
+      ]
+        .filter(Boolean)
+        .join(' AND ')
+      const sql = `SELECT package AS name, CAST(COUNT(*) AS INTEGER) AS count FROM ${parquet(base, source)} WHERE ${where} GROUP BY package ORDER BY count DESC, package ASC LIMIT 120`
+      const promise = query<{ name: string; count: number }>(sql).catch(() => [])
+      pkgCache.set(key, promise)
+      return promise
+    }
     async function detail(part: Part) {
       const files = manifest.categories.find((c) => c.category === part.category)?.in_stock
       if (!files) throw Error('Category files are missing. Refresh the catalog.')
@@ -135,6 +155,7 @@ export async function boot() {
       base,
       subs,
       specs,
+      packages,
       query,
       detail,
       run,
