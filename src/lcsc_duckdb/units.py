@@ -76,7 +76,7 @@ BASE_UNITS: dict[str, str] = {
 _UNIT_PATTERN = (
     r"(?:"
     r"V/[uµμmn]s|V/V|"
-    r"dBm|dbm|dB|db|ppm|"
+    r"dBm|dbm|dB|db|PPM|ppm|"
     r"[fpnuµμmkKMGT]?(?:Hz|hz|HZ|Ohm|ohm|OHM|Ω|Ω|bps)|"
     r"[fpnuµμmkKMGT]?[VAFHWsm]|"
     r"cm|mm|um|µm|μm|nm|in|mil|"
@@ -358,7 +358,20 @@ def extract_attribute_record(raw_name: str, raw_value: Any) -> Optional[ParsedAt
     if nums:
         lo = min(nums)
         hi = max(nums)
-        val_num = nums[0] if len(nums) == 1 else None
+        val_num: Optional[float] = nums[0] if len(nums) == 1 else None
+        # jlcparts sometimes returns only one endpoint for range strings (e.g. "2.5V~15V" -> 15.0).
+        # Prefer our range parser when it detects a genuine [lo, hi] interval on the same unit type.
+        if len(nums) == 1:
+            generic_range = _parse_generic_numeric_or_range(raw_str)
+            if (
+                generic_range is not None
+                and generic_range[1] is None
+                and generic_range[2] < generic_range[3]
+                and (primary_unit_type in (None, "number", generic_range[0]))
+            ):
+                primary_unit_type = generic_range[0]
+                val_num = None
+                lo, hi = generic_range[2], generic_range[3]
         val_text = ", ".join(dict.fromkeys(texts)) if texts else None
         return ParsedAttribute(
             attr_name=norm_name,

@@ -136,13 +136,13 @@ def validate_readonly_sql(sql: str) -> str:
     cleaned = _strip_sql_comments(sql).rstrip(";").strip()
     if not cleaned:
         raise ValueError("Empty SQL query")
-    if ";" in cleaned:
+    # Strip single-quoted string literals before checking for extra semicolons or forbidden keywords
+    without_strings = re.sub(r"'(?:''|[^'])*'", "''", cleaned)
+    if ";" in without_strings:
         raise ValueError("Multiple SQL statements are not allowed")
     first_word = cleaned.split(None, 1)[0].lower()
     if first_word not in _ALLOWED_SQL_PREFIXES:
         raise ValueError(f"Only read-only queries are allowed (got '{first_word}')")
-    # Strip single-quoted string literals before checking for forbidden keywords
-    without_strings = re.sub(r"'(?:''|[^'])*'", "''", cleaned)
     m = _FORBIDDEN_SQL_RE.search(without_strings)
     if m:
         raise ValueError(f"Forbidden SQL keyword in read-only query: '{m.group(1)}'")

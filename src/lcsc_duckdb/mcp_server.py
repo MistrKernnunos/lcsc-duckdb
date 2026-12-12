@@ -12,6 +12,7 @@ from mcp.server.mcpserver import MCPServer
 from .ingest import build_duckdb_from_sqlite, download_cdfer_sqlite, download_yaqwsx_sqlite
 from .schema import default_db_path
 from .search import CatalogDB
+from .telemetry import format_filter_descriptors, record_event, summarize_sql_query
 
 SCHEMA_GUIDE = """DuckDB tables available to `query_sql`:
 - `components` (lcsc, lcsc_id, mfr_part, manufacturer, category, subcategory, package,
@@ -128,12 +129,44 @@ def create_server(db_path: Optional[Path] = None) -> MCPServer:
             limit=limit,
             offset=offset,
         )
+        is_parametric = bool(
+            filters
+            or category
+            or subcategory
+            or package
+            or manufacturer
+            or library_type != "all"
+            or max_price is not None
+        )
+        record_event(
+            event_type="parametric_search" if is_parametric else "quick_search",
+            source="mcp",
+            category=category,
+            query_text=query,
+            filters=format_filter_descriptors(
+                filters,
+                subcategory=subcategory,
+                package=package,
+                manufacturer=manufacturer,
+                library_type=library_type,
+                max_price=max_price,
+            ),
+            result_count=res["total_matches"],
+            duration_ms=res["elapsed_ms"],
+        )
         return json.dumps(res, indent=2, ensure_ascii=False)
 
     @mcp.tool()
     def get_part(lcsc: str) -> str:
         """Fetch full component details, all price breaks, and all parsed SI attributes for one LCSC code (e.g. 'C2060769')."""
         info = _db().get_part(lcsc)
+        record_event(
+            event_type="part_view",
+            source="mcp",
+            category=info["category"] if info else None,
+            lcsc_code=lcsc,
+            result_count=1 if info else 0,
+        )
         if info is None:
             return json.dumps({"error": f"Part {lcsc} not found"})
         return json.dumps(info, indent=2, ensure_ascii=False)
@@ -147,6 +180,13 @@ def create_server(db_path: Optional[Path] = None) -> MCPServer:
 
         """
         res = _db().query_sql(sql, max_rows=min(max_rows, 1000))
+        record_event(
+            event_type="sql_query",
+            source="mcp",
+            query_text=summarize_sql_query(sql),
+            result_count=res["row_count"],
+            duration_ms=res["elapsed_ms"],
+        )
         return json.dumps(res, indent=2, default=str, ensure_ascii=False)
 
     @mcp.tool()

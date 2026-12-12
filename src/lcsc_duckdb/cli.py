@@ -12,6 +12,13 @@ import click
 from .ingest import build_duckdb_from_sqlite, download_cdfer_sqlite, download_yaqwsx_sqlite
 from .schema import default_db_path, export_parquet
 from .search import CatalogDB, parse_cli_filter
+from .telemetry import (
+    clear_usage_log,
+    format_filter_descriptors,
+    record_event,
+    summarize_sql_query,
+    summarize_usage,
+)
 from .web_export import export_web_parquets
 
 
@@ -275,6 +282,31 @@ def search(
         limit=limit,
         offset=offset,
     )
+    is_parametric = bool(
+        parsed_filters
+        or category
+        or subcategory
+        or package
+        or manufacturer
+        or library_type != "all"
+        or max_price is not None
+    )
+    record_event(
+        event_type="parametric_search" if is_parametric else "quick_search",
+        source="cli",
+        category=category,
+        query_text=query,
+        filters=format_filter_descriptors(
+            parsed_filters,
+            subcategory=subcategory,
+            package=package,
+            manufacturer=manufacturer,
+            library_type=library_type,
+            max_price=max_price,
+        ),
+        result_count=res["total_matches"],
+        duration_ms=res["elapsed_ms"],
+    )
     if as_json:
         click.echo(json.dumps(res, indent=2, ensure_ascii=False))
         return
@@ -299,6 +331,13 @@ def part(ctx: click.Context, lcsc_code: str, as_json: bool) -> None:
     """Show full component details, price breaks, and parsed SI attributes."""
     db = CatalogDB(ctx.obj["db_path"])
     info = db.get_part(lcsc_code)
+    record_event(
+        event_type="part_view",
+        source="cli",
+        category=info["category"] if info else None,
+        lcsc_code=lcsc_code,
+        result_count=1 if info else 0,
+    )
     if info is None:
         click.echo(f"Part {lcsc_code} not found in catalog.", err=True)
         sys.exit(1)
@@ -336,6 +375,13 @@ def sql_cmd(ctx: click.Context, query_text: str, max_rows: int, as_json: bool) -
     """Run a sandboxed read-only DuckDB SQL query against the catalog."""
     db = CatalogDB(ctx.obj["db_path"])
     res = db.query_sql(query_text, max_rows=max_rows)
+    record_event(
+        event_type="sql_query",
+        source="cli",
+        query_text=summarize_sql_query(query_text),
+        result_count=res["row_count"],
+        duration_ms=res["elapsed_ms"],
+    )
     if as_json:
         click.echo(json.dumps(res, indent=2, default=str, ensure_ascii=False))
         return
@@ -379,3 +425,63 @@ def export_web_cmd(
         progress=lambda m: click.echo(m, err=True),
     )
     click.echo(json.dumps(summary, indent=2))
+
+
+@cli.command()
+@click.option("--days", type=int, default=30, show_default=True, help="Lookback window in days.")
+@click.option("--json", "as_json", is_flag=True, help="Output usage summary as JSON.")
+@click.option("--clear", is_flag=True, help="Delete the local usage log.")
+def usage(days: int, as_json: bool, clear: bool) -> None:
+    """Summarize local CLI & MCP search usage (never leaves this machine)."""
+    if clear:
+        removed = clear_usage_log()
+        if as_json:
+            click.echo(json.dumps({"cleared": removed}, indent=2))
+        else:
+            click.echo("Cleared local usage log." if removed else "No local usage log found.")
+        return
+
+    summary = summarize_usage(days=days)
+    if as_json:
+        click.echo(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+
+    status = "on" if summary["telemetry_enabled"] else "off (LCSC_DB_TELEMETRY=0 or DO_NOT_TRACK=1)"
+    click.echo(f"Local usage (last {summary['window_days']} days): {summary['total_events']:,} events")
+    click.echo(f"Log file:  {summary['log_path']}  (logging: {status})")
+
+    sources = summary.get("by_source") or {}
+    if sources:
+        src_parts = ", ".join(f"{k}={v:,}" for k, v in sources.items())
+        click.echo(f"Sources:   {src_parts}")
+
+    by_type = summary.get("by_event_type") or {}
+    if by_type:
+        type_parts = ", ".join(f"{k}={v:,}" for k, v in by_type.items())
+        click.echo(f"Events:    {type_parts}")
+
+    def _print_ranked(title: str, items: list[dict[str, object]]) -> None:
+        if not items:
+            return
+        click.echo(f"\n{title}:")
+        for item in items[:10]:
+            click.echo(f"  {int(item['count']):>5}  {item['value']}")
+
+    _print_ranked("Top queries", summary["top_queries"])
+    _print_ranked("Top categories", summary["top_categories"])
+    _print_ranked("Top attribute filters", summary["top_filters"])
+    _print_ranked("Top parts viewed", summary["top_parts"])
+
+    zeros = summary.get("zero_result_searches") or []
+    if zeros:
+        click.echo("\nZero-result searches:")
+        for z in zeros[:10]:
+            parts_desc: list[str] = []
+            if z.get("category"):
+                parts_desc.append(f"cat={z['category']}")
+            if z.get("query_text"):
+                parts_desc.append(f"q={z['query_text']!r}")
+            if z.get("filters"):
+                parts_desc.append(" ".join(z["filters"]))
+            label = " | ".join(parts_desc) or z["event_type"]
+            click.echo(f"  {int(z['count']):>5}  {label}")
