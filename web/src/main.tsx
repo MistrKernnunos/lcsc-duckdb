@@ -19,6 +19,15 @@ import { Results } from './Results'
 import { Filters } from './Filters'
 import { Console } from './Drawers'
 import { Dialog, message } from './widgets'
+import {
+  isDoNotTrackEnabled,
+  isTelemetryOptedOut,
+  setTelemetryOptOut,
+  telemetry,
+} from './telemetry'
+import { initPostHog, setPostHogOptOut } from './posthog'
+
+initPostHog()
 
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
@@ -28,6 +37,34 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import './landing.css'
 import './instrument.css'
+
+function AnalyticsToggle() {
+  const dnt = isDoNotTrackEnabled()
+  const [optedOut, setOptedOut] = useState(() => isTelemetryOptedOut())
+  return (
+    <button
+      type="button"
+      className="parent"
+      style={{ marginTop: 6, fontSize: 11 }}
+      disabled={dnt}
+      title={
+        dnt
+          ? 'Browser Do Not Track is enabled — anonymous search analytics are off.'
+          : 'Toggle anonymous, cookieless search analytics'
+      }
+      onClick={() => {
+        if (dnt) return
+        const next = !optedOut
+        setOptedOut(next)
+        setTelemetryOptOut(next)
+        setPostHogOptOut(next)
+        if (next) telemetry.cancel()
+      }}
+    >
+      Analytics: {dnt ? 'Off (DNT)' : optedOut ? 'Off' : 'On'}
+    </button>
+  )
+}
 
 function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => void }) {
   const { manifest: m, subs } = db
@@ -133,6 +170,7 @@ function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => vo
       </nav>
       <footer>
         {(m.catalog_built_at || m.generated_at).slice(0, 10)} / Loaded in {db.ms} ms
+        <AnalyticsToggle />
       </footer>
     </div>
   )
@@ -203,7 +241,16 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
       <main>
         <Presets
           selected={s}
-          choose={select}
+          choose={(next) => {
+            const matched = presets.find((p) => p.search === next)
+            if (matched) {
+              telemetry.track(
+                { event_type: 'preset_click', preset_id: matched.key, category: matched.search.category },
+                { immediate: true },
+              )
+            }
+            select(next)
+          }}
           enabled={(search) =>
             db.manifest.categories.some((c) => c.category === search.category && c.in_stock)
           }
@@ -237,6 +284,7 @@ function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
           <Results
             db={db}
             plan={plan}
+            search={s}
             page={page}
             qty={s.qty}
             clear={() => select({ ...blank, category: s.category, sub: s.sub })}

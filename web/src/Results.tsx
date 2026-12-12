@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Clock3 } from 'lucide-react'
-import { money, number, type Part } from './model'
+import { money, number, type Part, type Search } from './model'
 import { type Plan, pageSize } from './query'
 import type { Catalog } from './database'
 import { CopyButton, message } from './widgets'
 import { Package } from './Package'
 import { formatSiValue, interval } from './units'
 import { PartDrawer } from './Drawers'
+import { summarizeFilters, telemetry } from './telemetry'
 
 function axis(range: Plan['ranges'][number], rows: Part[]) {
   const { id, lo, hi, unit } = range
@@ -47,6 +48,7 @@ type Hit = Part & { matches: number }
 export function Results({
   db,
   plan,
+  search,
   page,
   go,
   qty,
@@ -54,6 +56,7 @@ export function Results({
 }: {
   db: Catalog
   plan: Plan
+  search: Search
   page: number
   go: (p: number) => void
   qty: number
@@ -70,7 +73,43 @@ export function Results({
       const start = performance.now()
       try {
         const rows = await db.query<Hit>(plan.sql)
-        if (active) show({ plan, rows, ms: Math.round(performance.now() - start) })
+        if (!active) return
+        const ms = Math.round(performance.now() - start)
+        show({ plan, rows, ms })
+        if (page === 0) {
+          const totalMatches = rows[0]?.matches ?? 0
+          if (search.query.trim()) {
+            telemetry.track({
+              event_type: 'quick_search',
+              query_text: search.query.trim(),
+              category: search.category || undefined,
+              result_count: totalMatches,
+              duration_ms: ms,
+            })
+          } else if (search.category || search.rules.length > 0) {
+            telemetry.track({
+              event_type: 'parametric_search',
+              category: search.category || undefined,
+              filters: summarizeFilters(
+                search.rules.map((r) => ({
+                  attr: r.attr,
+                  op: r.op,
+                  a: r.values[0] ?? '',
+                  b: r.values[1] ?? '',
+                  values: r.values,
+                })),
+                {
+                  subcategory: search.sub || null,
+                  library: search.library,
+                  pkg: search.pkg,
+                  maxPrice: search.price,
+                },
+              ),
+              result_count: totalMatches,
+              duration_ms: ms,
+            })
+          }
+        }
       } catch (e) {
         if (active) warn(message(e))
       }
@@ -79,7 +118,7 @@ export function Results({
       active = false
       clearTimeout(timer)
     }
-  }, [db, plan, retry])
+  }, [db, plan, retry, page, search])
   const current = result?.plan === plan
   const rows = current ? result.rows : []
   const total = rows[0]?.matches ?? 0
@@ -105,9 +144,36 @@ export function Results({
           )}
         </div>
         <div className="wrap">
-          <CopyButton label="Copy SQL" value={plan.sql} />
-          <CopyButton label="Copy CLI" value={plan.cli} />
-          <CopyButton label="Copy filter JSON" value={plan.json} />
+          <CopyButton
+            label="Copy SQL"
+            value={plan.sql}
+            onCopy={() =>
+              telemetry.track(
+                { event_type: 'copy_export', query_text: 'sql', category: search.category || undefined },
+                { immediate: true },
+              )
+            }
+          />
+          <CopyButton
+            label="Copy CLI"
+            value={plan.cli}
+            onCopy={() =>
+              telemetry.track(
+                { event_type: 'copy_export', query_text: 'cli', category: search.category || undefined },
+                { immediate: true },
+              )
+            }
+          />
+          <CopyButton
+            label="Copy filter JSON"
+            value={plan.json}
+            onCopy={() =>
+              telemetry.track(
+                { event_type: 'copy_export', query_text: 'filter_json', category: search.category || undefined },
+                { immediate: true },
+              )
+            }
+          />
         </div>
       </div>
       {error ? (
@@ -147,7 +213,20 @@ export function Results({
               </thead>
               <tbody>
                 {rows.map((p) => (
-                  <tr key={p.lcsc} onClick={() => inspect(p)}>
+                  <tr
+                    key={p.lcsc}
+                    onClick={() => {
+                      inspect(p)
+                      telemetry.track(
+                        {
+                          event_type: 'part_view',
+                          lcsc_code: p.lcsc,
+                          category: p.category || search.category || undefined,
+                        },
+                        { immediate: true },
+                      )
+                    }}
+                  >
                     <td>
                       <button className="mpn" title={p.mfr_part}>
                         {p.mfr_part || p.lcsc}

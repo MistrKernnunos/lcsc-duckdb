@@ -1,5 +1,36 @@
 {
+  // Cloudflare Workers Static Assets + privacy-friendly search analytics & PostHog proxy Worker.
+  // Parquet partitions live on R2 behind VITE_DATA_BASE_URL (e.g. https://data.lcsc-db.dev).
   "name": "lcsc-partscope",
-  "compatibility_date": "2025-12-01",
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ingest/*"]
+  },
+  "vars": {
+    // PostHog cloud region for first-party `/ingest/*` proxy ("eu" or "us")
+    "POSTHOG_REGION": "eu"
+  },
+  "analytics_engine_datasets": [
+    {
+      "binding": "SEARCH_ANALYTICS",
+      "dataset": "lcsc_search_events"
+    }
+  ]
+  // Optional: bind a Cloudflare D1 database to power GET /api/analytics/summary
+  //   1. npx wrangler d1 create lcsc-search-analytics
+  //   2. npx wrangler d1 execute lcsc-search-analytics --remote --file=./worker/schema.sql
+  //   3. Uncomment below and paste your database_id:
+  // "d1_databases": [
+  //   {
+  //     "binding": "ANALYTICS_DB",
+  //     "database_name": "lcsc-search-analytics",
+  //     "database_id": "<your-d1-database-id>"
+  //   }
+  // ]
+  // Optional: protect GET /api/analytics/summary with a bearer token:
+  //   npx wrangler secret put ANALYTICS_ADMIN_TOKEN
 }

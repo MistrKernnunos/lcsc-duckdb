@@ -5,6 +5,7 @@ import { type Part, money, number } from './model'
 import { interval } from './units'
 import { parquet } from './query'
 import { Dialog, CopyButton, message } from './widgets'
+import { summarizeSqlQuery, telemetry } from './telemetry'
 import { Package } from './Package'
 type Props = { db: Catalog; close: () => void }
 export function PartDrawer({ db, part, close }: Props & { part: Part }) {
@@ -137,7 +138,18 @@ export function Console({ db, sql, close, category }: { sql: string; category: s
     warn('')
     display(undefined)
     try {
-      display(await db.run(draft))
+      const out = await db.run(draft)
+      display(out)
+      telemetry.track(
+        {
+          event_type: 'sql_query',
+          category: category || undefined,
+          query_text: summarizeSqlQuery(draft),
+          result_count: out.rows.length,
+          duration_ms: Math.round(performance.now() - start),
+        },
+        { immediate: true },
+      )
     } catch (e) {
       warn(message(e))
     } finally {

@@ -155,3 +155,30 @@ ln -s ~/.agents/skills/lcsc-duckdb ~/.codex/skills/lcsc-duckdb
 * `category_stats` — per-(category, subcategory) counts
 * `category_attr_stats` — precomputed per-(category, subcategory, attr_slug) SI bounds, quantiles (`p05`, `p50`, `p95`), and top sample values
 * Views: `v_in_stock`, `v_basic`, `v_preferred_or_basic`
+
+---
+
+## Web App (Partscope), CI/CD & Daily Catalog Sync
+
+The `web/` directory hosts **Partscope** (with the Spec-O-Matic PS–05 landing page and DuckDB-Wasm workbench), a Cloudflare Worker (`web/worker/index.ts`) for privacy-friendly search analytics (`/api/events`, `/api/analytics/summary`), and optional PostHog support (`VITE_POSTHOG_KEY`, direct or via `/ingest/*` / shared gateway Worker).
+
+### GitHub Actions Workflows
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `.github/workflows/ci.yml` | Pull requests / reusable | Runs `uv run pytest`, `npm --prefix web test`, strict Worker `tsc`, production Vite build, and Cloudflare 25 MiB per-asset check. |
+| `.github/workflows/deploy.yml` | Push to `main` / manual | Re-runs `ci.yml`, then builds `web/` and deploys to Cloudflare Workers via `wrangler deploy`. |
+| `.github/workflows/update-catalog.yml` | Daily `04:00 UTC` / manual | Syncs `yaqwsx` (or `cdfer`) into DuckDB, runs `lcsc-db export-web`, verifies Parquet integrity, and uploads to Cloudflare R2 (Parquets first, then `manifest.json`, then prune). |
+
+### Required GitHub Secrets & Variables
+
+* **Cloudflare Workers deploy (`deploy.yml`):**
+  * Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
+  * Variables (optional): `DATA_BASE_URL` (e.g. `https://data.lcsc-db.dev`), `SITE_URL`, `POSTHOG_KEY`, `POSTHOG_HOST` (e.g. `/ingest` or your shared gateway Worker URL), `POSTHOG_UI_HOST` (`https://eu.posthog.com`), `POSTHOG_REGION` (`eu` / `us`), `POSTHOG_APP` (`partscope`)
+* **Daily R2 catalog refresh (`update-catalog.yml`):**
+  * Secrets: `R2_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+  * Variable: `R2_BUCKET` (e.g. `lcsc-duckdb-data`)
+
+### License & Attribution
+
+Code in this repository is MIT-licensed ([LICENSE](LICENSE)). Catalog data is built from Jan Mrázek's [`yaqwsx/jlcparts`](https://github.com/yaqwsx/jlcparts) (MIT) and optional CDFER archives — zero LCSC scraping. Not affiliated with LCSC or JLCPCB.

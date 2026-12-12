@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies
+        run: |
+          uv python install 3.12
+          uv sync --locked --extra dev
+
+      - name: Run pytest
+        run: uv run pytest -v
+
+  web:
+    name: Web tests & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm --prefix web ci
+
+      - name: Run web & Worker unit tests
+        run: npm --prefix web test
+
+      - name: Typecheck Cloudflare Worker
+        run: >-
+          ./web/node_modules/.bin/tsc --noEmit --strict
+          --target ES2022 --module ESNext --moduleResolution Bundler
+          --allowImportingTsExtensions --lib ES2022,DOM,DOM.Iterable
+          web/worker/index.ts
+
+      - name: Build production bundle
+        env:
+          VITE_DATA_BASE_URL: https://data.lcsc-db.dev
+        run: npm --prefix web run build
+
+      - name: Verify Cloudflare Workers 25 MiB per-asset limit
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const limit = 25 * 1024 * 1024;
+            const walk = (dir) => {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else {
+                  const sz = fs.statSync(full).size;
+                  if (sz >= limit) {
+                    console.error(`Asset exceeds 25 MiB limit: ${full} (${sz} bytes)`);
+                    process.exit(1);
+                  }
+                }
+              }
+            };
+            walk("web/dist");
+            console.log("All web/dist assets are under Cloudflare 25 MiB limit.");
+          '

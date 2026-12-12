@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { Check, Copy, X } from 'lucide-react'
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label, onCopy }: { value: string; label: string; onCopy?: () => void }) {
   const [status, set] = useState('')
   useEffect(() => {
     if (status) {
@@ -17,6 +17,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         try {
           await navigator.clipboard.writeText(value)
           set('Copied')
+          onCopy?.()
         } catch {
           set('Copy failed')
         }

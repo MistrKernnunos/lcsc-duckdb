@@ -1,0 +1,172 @@
+# Daily catalog refresh: syncs yaqwsx/jlcparts (or CDFER) into DuckDB,
+# exports partitioned ZSTD Parquet files, verifies integrity, and syncs to Cloudflare R2.
+name: Update Catalog
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Catalog archive source (no LCSC scraping)
+        type: choice
+        default: yaqwsx
+        options:
+          - yaqwsx
+          - cdfer
+      include_oos:
+        description: Also export out-of-stock Parquet partitions
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Sync & export Parquet catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCE: ${{ inputs.source || 'yaqwsx' }}
+      INCLUDE_OOS: ${{ inputs.include_oos || false }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies
+        run: |
+          uv python install 3.12
+          uv sync --locked
+
+      - name: Sync catalog into DuckDB
+        run: |
+          uv run lcsc-db --db "$RUNNER_TEMP/lcsc_catalog.duckdb" sync \
+            --source "$SOURCE"
+
+      - name: Export partitioned ZSTD Parquet dataset
+        run: |
+          EXTRA=()
+          if [ "$INCLUDE_OOS" = "true" ]; then
+            EXTRA+=(--include-oos)
+          fi
+          uv run lcsc-db --db "$RUNNER_TEMP/lcsc_catalog.duckdb" export-web \
+            "${EXTRA[@]}" \
+            "$RUNNER_TEMP/web-data"
+
+      - name: Verify exported Parquet integrity
+        id: verify
+        run: |
+          uv run python - "$RUNNER_TEMP/web-data" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          import duckdb
+
+          root = Path(sys.argv[1])
+          manifest_path = root / "manifest.json"
+          assert manifest_path.exists(), "manifest.json missing"
+          m = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+          totals = m["totals"]
+          assert totals["in_stock"] >= 50_000, f"Unexpectedly low in_stock count: {totals['in_stock']}"
+          assert len(m["categories"]) >= 20, f"Unexpectedly few categories: {len(m['categories'])}"
+
+          referenced = [
+              m["meta"]["category_stats"],
+              m["meta"]["category_attr_stats"],
+              m["index"]["lookup_in_stock"],
+          ]
+          for cat in m["categories"]:
+              if cat.get("in_stock"):
+                  referenced.append(cat["in_stock"]["components"])
+                  referenced.append(cat["in_stock"]["attrs"])
+              if cat.get("out_of_stock"):
+                  referenced.append(cat["out_of_stock"]["components"])
+                  referenced.append(cat["out_of_stock"]["attrs"])
+
+          for rel in referenced:
+              p = root / rel
+              assert p.exists() and p.stat().st_size > 0, f"Missing or empty Parquet: {rel}"
+
+          con = duckdb.connect()
+          cnt = con.execute(
+              f"SELECT COUNT(*) FROM read_parquet('{(root / m['index']['lookup_in_stock']).as_posix()}')"
+          ).fetchone()[0]
+          assert cnt == totals["in_stock"], f"Lookup count mismatch: {cnt} != {totals['in_stock']}"
+
+          total_mb = sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) / (1024 * 1024)
+          print(f"Verified {totals['components']:,} total / {totals['in_stock']:,} in-stock parts across {len(m['categories'])} categories ({total_mb:.1f} MB).")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"total_components={totals['components']}\n")
+              fh.write(f"in_stock={totals['in_stock']}\n")
+              fh.write(f"categories={len(m['categories'])}\n")
+              fh.write(f"size_mb={total_mb:.1f}\n")
+          PY
+
+      - name: Upload Parquet dataset to Cloudflare R2
+        id: upload
+        run: |
+          if [ -z "$R2_BUCKET" ] || [ -z "$R2_ENDPOINT" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::warning::R2_BUCKET / R2_ENDPOINT / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY not configured; skipping R2 upload."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          DEST="s3://${R2_BUCKET}"
+          # 1. Upload new/updated Parquet files first (no --delete yet) so existing clients keep working
+          aws s3 sync "$RUNNER_TEMP/web-data" "$DEST" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "manifest.json" \
+            --content-type "application/octet-stream" \
+            --cache-control "public, max-age=86400, stale-while-revalidate=86400" \
+            --only-show-errors
+
+          # 2. Cut over manifest.json atomically with short cache TTL
+          aws s3 cp "$RUNNER_TEMP/web-data/manifest.json" "${DEST}/manifest.json" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "public, max-age=300, must-revalidate" \
+            --only-show-errors
+
+          # 3. Prune obsolete Parquet partitions
+          aws s3 sync "$RUNNER_TEMP/web-data" "$DEST" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "manifest.json" \
+            --delete \
+            --content-type "application/octet-stream" \
+            --cache-control "public, max-age=86400, stale-while-revalidate=86400" \
+            --only-show-errors
+
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Catalog Update (${SOURCE})"
+            echo "- Total components: **${{ steps.verify.outputs.total_components }}**"
+            echo "- In-stock components: **${{ steps.verify.outputs.in_stock }}**"
+            echo "- Categories: **${{ steps.verify.outputs.categories }}**"
+            echo "- Export size: **${{ steps.verify.outputs.size_mb }} MB**"
+            if [ "${{ steps.upload.outputs.uploaded }}" = "true" ]; then
+              echo "- R2 upload: synced to \`s3://${R2_BUCKET}\`"
+            else
+              echo "- R2 upload: skipped (set \`vars.R2_BUCKET\` and secrets \`R2_ENDPOINT\`, \`R2_ACCESS_KEY_ID\`, \`R2_SECRET_ACCESS_KEY\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
