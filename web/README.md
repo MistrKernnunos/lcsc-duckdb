@@ -21,6 +21,21 @@ scripts are disabled, run `node extension.mjs` before development or build.
 Update the extension version and digest alongside any engine upgrade. The
 worker, engine, Parquet extension and IBM Plex fonts all ship with the app.
 
+## Overview and deep links
+
+The overview at `/` compares five current sense amplifiers from the 2026-12-12
+CDFER snapshot while DuckDB-Wasm loads. Drag the brass window, or focus either
+cursor and use the arrow keys to step by 1 V. **Find all matches** applies the
+displayed bounds and a 400 kHz bandwidth floor to the loaded in-stock catalog.
+The pipeline section describes a separate full jlcparts export.
+
+Open `/app` or `/#/workbench` for the default bench. Use `/app?q=C2060769`
+for a lookup or `/app?preset=ldo`, `/app?preset=current-sense` and
+`/app?preset=resistor` for the switches. Append `&lo=-1&hi=12` to the
+current-sense link to set the voltage window in volts and sort by unit price.
+The Partscope wordmark returns to the overview. History routes need an
+index fallback, enabled in the Workers static asset configuration.
+
 ## Using the workbench
 
 The amplifier preset opens when its subcategory is available. The top search

@@ -183,6 +183,9 @@ header {
   gap: 16px;
 }
 .brand {
+  color: white;
+  text-decoration: none;
+  justify-content: start;
   font: 500 22px var(--mono);
   letter-spacing: -1.1px;
   flex: 0 0 calc(var(--side) - 16px);

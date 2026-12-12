@@ -9,29 +9,25 @@ import {
   Terminal,
   Database,
 } from 'lucide-react'
-import { boot, type Catalog } from './database'
+import type { Catalog } from './database'
+import { Brand, Presets } from './Chrome'
+import { route } from './routes'
+import { Landing } from './Landing'
 import { blank, presets, type Search, number } from './model'
 import { buildSearch } from './query'
 import { Results } from './Results'
 import { Filters } from './Filters'
 import { Console } from './Drawers'
 import { Dialog, message } from './widgets'
-import mark from '../trace.svg'
+
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
+import './landing.css'
 
-function Brand() {
-  return (
-    <div className="brand">
-      <img src={mark} width="36" alt="" />
-      Partscope
-    </div>
-  )
-}
 function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => void }) {
   const { manifest: m, subs } = db
   const [filter, set] = useState(''),
@@ -140,15 +136,17 @@ function Tree({ db, s, pick }: { db: Catalog; s: Search; pick: (s: Search) => vo
     </div>
   )
 }
-function Bench({ db }: { db: Catalog }) {
-  const [s, set] = useState<Search>(() =>
-    db.subs.some((a) => a.subcategory === presets[1].search.sub && a.in_stock_parts)
-      ? presets[1].search
-      : blank,
+function Bench({ db, initial }: { db: Catalog; initial?: Search }) {
+  const [s, set] = useState<Search>(
+    () =>
+      initial ??
+      (db.subs.some((a) => a.subcategory === presets[1].search.sub && a.in_stock_parts)
+        ? presets[1].search
+        : blank),
   )
   const [page, go] = useState(0),
     [drawer, open] = useState(''),
-    [term, type] = useState('')
+    [term, type] = useState(s.query)
   function select(next: Search) {
     document.querySelector('main')?.scrollTo(0, 0)
     set(next)
@@ -202,26 +200,13 @@ function Bench({ db }: { db: Catalog }) {
       </header>
       <aside>{tree}</aside>
       <main>
-        <div className="presets" role="group" aria-label="Engineering presets">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              disabled={
-                !db.manifest.categories.some((c) => c.category === p.search.category && c.in_stock)
-              }
-              aria-pressed={s === p.search}
-              onClick={() => select(p.search)}
-            >
-              <svg viewBox="0 0 32 32" aria-hidden="true">
-                <path d={p.path} />
-              </svg>
-              <span>
-                {p.label}
-                <small>{p.summary}</small>
-              </span>
-            </button>
-          ))}
-        </div>
+        <Presets
+          selected={s}
+          choose={select}
+          enabled={(search) =>
+            db.manifest.categories.some((c) => c.category === search.category && c.in_stock)
+          }
+        />
         <div className="controls">
           <div className="bar heading">
             <div>
@@ -282,14 +267,23 @@ function Bench({ db }: { db: Catalog }) {
   )
 }
 function App() {
+  const [url, setUrl] = useState(() => new URL(location.href))
+  useEffect(() => {
+    const sync = () => setUrl(new URL(location.href))
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+  const workbench = route(url)
   const [db, set] = useState<Catalog>(),
     [error, warn] = useState('')
   useEffect(() => {
-    boot()
+    import('./database')
+      .then(({ boot }) => boot())
       .then(set)
       .catch((e) => warn(message(e)))
   }, [])
-  if (db) return <Bench db={db} />
+  if (!workbench) return <Landing />
+  if (db) return <Bench key={url.href} db={db} initial={workbench.search} />
   return (
     <>
       <header>

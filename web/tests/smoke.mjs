@@ -12,13 +12,16 @@ let missing = false
 const errors = []
 page.on('pageerror', (err) => errors.push(err.message))
 page.on('console', (msg) => {
-  if (msg.type() === 'error' && !missing) console.log(msg.text().slice(0, 400))
+  if (msg.type() === 'error' && !missing) errors.push(msg.text().slice(0, 400))
 })
 const files = new Map()
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
 
-  const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname))
+  const file = path.resolve(
+    root,
+    '.' + (['/', '/app'].includes(url.pathname) ? '/index.html' : url.pathname),
+  )
   if (!file.startsWith(root + path.sep) || (missing && file.endsWith('manifest.json')))
     return res.writeHead(404).end()
   if (!files.has(file)) files.set(file, await readFile(file).catch(() => null))
@@ -67,7 +70,114 @@ const results = async () => {
 try {
   page.setDefaultTimeout(7500)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  const widthCheck = async () => {
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      page.viewportSize().width,
+    )
+  }
+  const overview = async () => {
+    await page.getByRole('link', { name: 'Partscope', exact: true }).click()
+    await page.locator('.instrument').waitFor()
+    assert.equal(page.url(), origin + '/')
+  }
+  const low = page.getByRole('slider', { name: 'Lower voltage' })
+  const high = page.getByRole('slider', { name: 'Upper voltage' })
+  const drag = async (control, volts) => {
+    const { x, y, width, height } = await control.boundingBox()
+    const scale = (await page.locator('.graticule').boundingBox()).width / 100
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + width / 2 + volts * scale, y + height / 2, { steps: 5 })
+    await page.mouse.up()
+  }
+
+  // Hold back the manifest until the embedded samples have responded to input.
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/manifest.json',
+    async (route) => {
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
   await page.goto(origin)
+  await low.waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await widthCheck()
+  if (process.env.CAPTURE) await page.screenshot({ path: 'dist/landing.png', fullPage: true })
+  await drag(low, 1)
+  await page.getByText('4 of 5 samples fit').waitFor()
+  await drag(page.locator('.target'), 3)
+  assert.equal(await low.getAttribute('aria-valuenow'), '3')
+  assert.equal(await high.getAttribute('aria-valuenow'), '15')
+  await click('Reset voltage')
+  await drag(high, 36)
+  await page.getByText('2 of 5 samples fit').waitFor()
+  await click('Find all matches')
+  await page.locator('.startup').waitFor()
+  release()
+  await results()
+  await widthCheck()
+  assert.match(await page.locator('.scale strong').first().innerText(), /-1 V .*48 V/)
+  await overview()
+  for (const name of ['Browser', 'CLI', 'MCP server', 'Agent skill', 'DuckDB SQL']) {
+    await click(name)
+    for (const snippet of await page.locator('.example .snippet').all()) {
+      const expected = await snippet.locator('pre').textContent()
+      await snippet.locator('button').click()
+      await page.waitForFunction(
+        (value) => navigator.clipboard.readText().then((s) => s.replaceAll('\r\n', '\n') === value),
+        expected,
+      )
+    }
+    await widthCheck()
+  }
+  await page.getByRole('button', { name: /Linear regulator/ }).click()
+  await results()
+  assert.equal(await page.locator('.presets button[aria-pressed=true]').count(), 1)
+  await page.goBack()
+  await low.waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await widthCheck()
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: 'dist/landing-mobile.png', fullPage: true })
+  for (const name of ['CLI', 'MCP server', 'Agent skill', 'DuckDB SQL', 'Browser']) {
+    await click(name)
+    await widthCheck()
+  }
+  await high.press('End')
+  await widthCheck()
+  await click('Reset voltage')
+  await low.press('ArrowRight')
+  await click('Open workbench')
+  await results()
+  await widthCheck()
+  assert.match(await page.locator('.scale strong').first().innerText(), /^0 V .*12 V/)
+  await overview()
+  const lookup = page.getByRole('searchbox', { name: 'Search all parts' })
+  await lookup.fill('C2060769')
+  await lookup.press('Enter')
+  await page.locator('.results small', { hasText: 'C2060769' }).waitFor()
+  await widthCheck()
+  await overview()
+  await page.getByRole('button', { name: /^INA240A2PWR/ }).click()
+  await page.locator('.results small', { hasText: 'C129949' }).waitFor()
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await overview()
+  await lookup.fill('INA240')
+  await click('Search')
+  await results()
+  assert.match(await page.locator('.mpn').first().innerText(), /INA240/)
+  await page.goto(origin + '/app')
+  await results()
+  await overview()
+  await page.goto(origin + '/#/workbench')
   await page.locator('.results, [role=alert]').first().waitFor()
   assert.equal(await page.locator('[role=alert]').count(), 0)
   await results()

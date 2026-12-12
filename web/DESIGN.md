@@ -76,3 +76,51 @@ by scaling each to fill its cell. Replacing them with common calibrated axes
 made the display answer a concrete question about how much margin each part
 leaves on either side of the requested window. No ornamental charts, shadows,
 or colour-coded price badges compete with that comparison.
+
+## Landing page design plan & self-critique
+
+Use the bench palette unchanged. Marine #102F42 holds the graticule, brass
+#FFCB59 marks the movable interval and probe #006F69 identifies controls.
+Reverse the probe to sea glass #65E1CD on marine. Use enamel #EFF4F6 for
+the preset rail and porcelain #FFFFFF for the page. Set the left-aligned
+headline and controls in IBM Plex Sans, with IBM Plex Mono for part numbers,
+measurements, code and the Partscope mark. Keep prose lines short.
+
+Open the bench at the moment an engineer checks whether a phase node can
+swing below ground. Give the calibrated display more than half the width.
+Keep the lookup next to it, then use the bench's circuit symbols to open
+other searches. On phones stack the lookup and display, put the bounds
+beside each trace and keep the whole ruler in view.
+
+```
+[trace] Partscope                       Interfaces   GitHub   Open workbench
+                                  +----------------------------------------+
+Find parts that                   | Current sense            >= 400 kHz    |
+cover your range.                 | Common-mode voltage    [-1 V] [12 V]   |
+                                  |              -20  0  20  40  60  80   |
+[ MPN or LCSC code   ][Search]    | INA240A2PWR       |=====|=========     |
+                                  | MAX4172ESA+T      | ----|---           |
+                                  | ...               |     |              |
+                                  | Sample matches          Search catalog |
+                                  +----------------------------------------+
+[ regulator circuit          | amplifier circuit        | resistor circuit ]
+Check both limits                 Two datasheet ranges against the same node
+One catalog, every interface      [switches / one copyable search]
+Parquet delivery                  source, partitions, byte ranges, engines
+```
+
+Drag either brass cursor or translate the window as a unit. Arrow keys
+adjust the endpoints independently. Compare each sample's real limits
+in volts against both edges, keeping excluded parts in place as muted
+references. Show a text verdict as well as colour. Carry both limits and
+the bandwidth floor to a live search. Keep this instrument usable before
+the worker starts and if the data host is unavailable.
+
+### Self-critique
+
+The first sketch put an isolated slider above a list of winners. It could
+have been a price filter, and dropping rejected rows hid the precise moment
+a part stopped working. Extend both cursors through fixed, aligned traces
+so the uncovered gap stays visible. Cut the second showcase of interface
+cards. Switch one example between tools and keep the measured export sizes
+beside their pipeline stages, separate from the active catalog counts.

@@ -89,8 +89,15 @@ export const blank: Search = {
   price: '',
   sort: 'stock_desc',
 }
-export const presets: { label: string; summary: string; path: string; search: Search }[] = [
+export const presets: {
+  key: string
+  label: string
+  summary: string
+  path: string
+  search: Search
+}[] = [
   {
+    key: 'ldo',
     label: 'Linear regulator',
     summary: '3.3 V ≥500 mA LDO (5–9 V in)',
     path: 'M0 16h7m18 0h7M7 8h18v16H7zM16 24v6m-4 0h8M11 16h10',
@@ -106,6 +113,7 @@ export const presets: { label: string; summary: string; path: string; search: Se
     },
   },
   {
+    key: 'current-sense',
     label: 'Inline current-sense amp',
     summary: '−1 V..12 V Vcm, ≥400 kHz',
     path: 'M7 4v24l20-12zM0 10h7M0 22h7m20-6h5M10 12h5m-2.5-2.5v5M10 20h5',
@@ -120,6 +128,7 @@ export const presets: { label: string; summary: string; path: string; search: Se
     },
   },
   {
+    key: 'resistor',
     label: 'Basic resistor',
     summary: '0402, 10 kΩ',
     path: 'M0 16h5l3-7 5 14 6-14 5 14 3-7h5',
