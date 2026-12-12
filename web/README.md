@@ -27,8 +27,7 @@ The overview at `/` compares five current sense amplifiers from the 2026-12-12
 CDFER snapshot while DuckDB-Wasm loads. Select a chip and drag the LO and HI
 dials, or use the arrow keys to step by 1 V. **Find matches** applies the
 displayed bounds and a 400 kHz bandwidth floor to the loaded in-stock catalog.
-**Random part** samples the active catalog. The catalog notes also describe
-a separate full jlcparts export.
+**Random part** samples the active catalog.
 
 Open `/search` or `/#/search` for the default bench. The existing `/app` and
 `/#/workbench` links still work. Use `/search?q=C2060769` for a lookup or

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Github, Search, ArrowUpRight, ArrowRight, Dices, Crosshair } from 'lucide-react'
 import { Mark, Sketch } from './Artwork'
 import type { Catalog } from './database'
-import { presets, number } from './model'
+import { presets } from './model'
 import { parquet } from './query'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource/anton/latin-400.css'
@@ -200,37 +200,19 @@ function Tickets() {
   )
 }
 
-function Notes({ db }: { db?: Catalog }) {
-  const manifest = db?.manifest
+function RangeExample() {
   return (
-    <section className="sheet split notes" id="coverage">
+    <section className="sheet split range-example" id="coverage">
       <div>
         <div className="kicker">Under the hood</div>
         <h2>Mind the minus sign.</h2>
+      </div>
+      <div>
         <p>
           A 0 to 120 V amp sounds generous. Then the signal dips to −1 V. DuckDB checks both ends of
           a single common-mode range in SI units, so a −4 to 80 V part makes the cut for −1 to 12 V.
         </p>
         <code>val_min &lt;= -1 AND val_max &gt;= 12</code>
-      </div>
-      <div className="logbook">
-        <h3>Catalog notes</h3>
-        <p>
-          <b>Full jlcparts export</b> · 5.9M parts, about 661k in stock and 30M parsed SI
-          attributes. The tester uses five fixed CDFER samples from 12 Dec 2026.
-        </p>
-        {manifest && (
-          <p>
-            <b>Loaded snapshot</b> · {manifest.source === 'cdfer' ? 'CDFER' : manifest.source} /{' '}
-            {(manifest.catalog_built_at || manifest.generated_at).slice(0, 10)}
-            <br />
-            {number(manifest.totals.components)} parts · {number(manifest.totals.in_stock)} in stock
-          </p>
-        )}
-        <p>
-          Zero scraping. DuckDB-Wasm runs in a browser worker and reads slices of static Parquet
-          files over HTTP.
-        </p>
       </div>
     </section>
   )
@@ -308,7 +290,7 @@ export function Landing({ db }: { db?: Catalog }) {
         </div>
         <Tickets />
         <Interfaces />
-        <Notes db={db} />
+        <RangeExample />
       </main>
       <footer>
         <div className="sheet">

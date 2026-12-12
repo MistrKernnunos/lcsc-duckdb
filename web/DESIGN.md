@@ -121,10 +121,10 @@ The five fixed examples work before the worker starts. Random part waits
 for the active catalog, samples one in-stock row on demand and reveals its
 code and MPN before opening anything.
 
-The catalog notes separate the reference jlcparts export from the active
-manifest. Presets and the five interface examples keep their own repeatable
-inputs even when a dial moves. The interface examples share one browser
-handoff. Every code block has a copy button.
+Presets and the five interface examples keep their own repeatable inputs
+even when a dial moves. The interface examples share one browser handoff
+and offer copy buttons. A short worked example shows how the lower limit
+can rule out an otherwise promising amplifier.
 
 ### Self-critique
 

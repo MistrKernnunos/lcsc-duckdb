@@ -132,7 +132,6 @@ try {
   await widthCheck()
   assert.match(await page.locator('.scale strong').first().innerText(), /-1 V .*48 V/)
   await overview()
-  await page.getByText('Loaded snapshot').waitFor()
   await page.evaluate(() => document.fonts.ready)
   await checkInstrument()
   if (process.env.CAPTURE)

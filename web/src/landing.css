@@ -369,26 +369,19 @@
 .overview .run:hover:enabled {
   background: var(--ink);
 }
-.notes {
-  grid-template-columns: 1fr 1fr;
+.range-example {
+  align-items: center;
 }
-.notes code {
+.range-example h2 {
+  margin-bottom: 0;
+  text-wrap: balance;
+}
+.range-example code {
   display: inline-block;
   margin-top: 18px;
   background: #ffe698;
   font-size: 15px;
   padding: 5px;
-}
-.logbook {
-  border-left: 2px solid;
-  padding-left: 34px;
-}
-.logbook h3 {
-  font-size: 26px;
-  letter-spacing: -0.04em;
-}
-.logbook p {
-  margin-top: 16px;
 }
 .overview footer {
   padding: 25px 0;
@@ -443,8 +436,7 @@
     width: calc(100% - var(--gutter) * 2);
   }
   .hero,
-  .split,
-  .notes {
+  .split {
     grid-template-columns: minmax(0, 1fr);
     gap: 38px;
   }
@@ -606,9 +598,6 @@
     font-size: 13px;
     max-width: 100%;
   }
-  .logbook {
-    padding-left: 15px;
-  }
 }
 @media (max-width: 370px) {
   .intro form button svg,
@@ -629,7 +618,7 @@
   .tickets small {
     font-size: 11px;
   }
-  .notes code {
+  .range-example code {
     font-size: 13px;
   }
 }
